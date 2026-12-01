@@ -5,7 +5,7 @@ Interactive volatility-gated ETF and Hybrid Asset Allocation (HAA) monitor and b
 ## Features
 - **Simplified Mode (Default):** Single clean screen. Pick a strategy, see today's live regime and plain-English reason based on up-to-date market data, and view exact target ETF weights.
 - **Expert Mode:** Full multi-tab workspace with custom regime allocation editors, multi-ticker weighted benchmarks (e.g., `57% QQQ, 43% S&P 500`), Calendar-Year and customizable Rolling X-Year returns tables, local 2D Grid Search heatmaps, Train/Out-of-Sample Exhaustive Optimizer, and side-by-side strategy comparisons.
-- **Privacy-Safe Cloud Mode:** When hosted on Streamlit Community Cloud (`TPL_CLOUD_MODE = "1"`), each visitor's Finnhub API key, account balance, and settings stay strictly private to their browser session and are never written to the server. Use **Download My Settings (.json)** and **Load Settings (.json)** in the sidebar to preserve settings locally.
+- **Private Session Storage & Local Backups:** Your optional Finnhub API key, account balance, and custom settings stay private to your own browser session and are never stored on the server. Use **Save Settings File** / **Restore Settings File** in the sidebar to save or reload your configuration on your own device.
 
 ## Run Locally on Your Computer (Power Users & Multi-Core Optimizer)
 1. Click **Code -> Download ZIP** on GitHub and unzip the folder.
@@ -15,11 +15,6 @@ Interactive volatility-gated ETF and Hybrid Asset Allocation (HAA) monitor and b
    ```bash
    python optimizer.py --strategy mid_ladder --start 1988-01-01 --split 2016-01-01 --metric "Robust UPI" --max-switches 6.0 --max-dd -55 --out mid_robust_upi.csv
    ```
-
-## Deploying to Streamlit Community Cloud
-1. Upload `main.py`, `config_data.py`, `engine.py`, `ui_views.py`, `optimizer.py`, `build_sim_csvs.py`, `requirements.txt`, `README.md`, `run_windows.bat`, `run_mac_linux.sh`, `.gitignore` (rename `gitignore.txt`), `.streamlit/config.toml` (rename `streamlit_config.toml`), and optionally your locally built `sim_database.sqlite` to GitHub.
-2. Do **not** upload `ladder_config.json` or any personal API keys.
-3. On [share.streamlit.io](https://share.streamlit.io), select your repo, set Main file path to `main.py`, pick Python **3.12** under **Advanced settings**, and paste `TPL_CLOUD_MODE = "1"` into **Secrets**.
-
+   
 ## Disclaimer
 Built for portfolio research and education. Past performance does not indicate future results. Nothing in this repository or application is financial, investment, legal, or tax advice. Consult a qualified financial professional before making investment decisions.
