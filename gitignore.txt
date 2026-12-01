@@ -1,0 +1,19 @@
+# Personal settings & API keys (never commit)
+ladder_config.json
+ladder_config_backup.json
+tactical_portfolio_settings.json
+.streamlit/secrets.toml
+
+# Local optimizer CSV exports & raw archive/screenshots
+*.csv
+sim_csvs/
+sim_csvs.7z
+*.png
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
