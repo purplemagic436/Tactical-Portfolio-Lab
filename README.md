@@ -1,6 +1,6 @@
 # Tactical Portfolio Lab
 
-Interactive volatility-gated ETF and Hybrid Asset Allocation (HAA) monitor and backtesting lab built with Streamlit.
+Interactive volatility-gated ETF and Hybrid Asset Allocation (HAA) monitor and backtesting lab built with Streamlit.  https://tactical-portfolio-lab.streamlit.app/
 
 ## Features
 - **Simplified Mode (Default):** Single clean screen. Pick a strategy, see today's live regime and plain-English reason based on up-to-date market data, and view exact target ETF weights.
