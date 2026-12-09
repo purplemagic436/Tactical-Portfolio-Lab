@@ -1203,7 +1203,8 @@ SIMPLE_ETF_DESCRIPTIONS: Dict[str, str] = {
 
 # Ordered sequentially from lowest risk to highest risk in Simplified Mode.
 # Aggressive Tech Growth Switch (100% 3x Tech) is intentionally reserved for Expert Mode.
-SIMPLE_STRATEGY_ORDER = ["haa_light", "haa_lab", "lv_ladder", "mid_ladder"]
+SIMPLE_BLEND_KEY = "adaptive_blend_60_40"
+SIMPLE_STRATEGY_ORDER = ["haa_light", "haa_lab", "lv_ladder", "mid_ladder", SIMPLE_BLEND_KEY]
 
 SIMPLE_STRATEGY_META: Dict[str, Dict[str, str]] = {
     "haa_light": {
@@ -1261,6 +1262,20 @@ SIMPLE_STRATEGY_META: Dict[str, Dict[str, str]] = {
             "High Risk (15+ Years): Best for patient long-term money you will not touch for 15+ years. "
             "Holds 3x leveraged US stock funds (which move 3x as much as the market each day) alongside gold and "
             "bonds when markets are calm, and switches to bonds and gold during storms. Expect sharp temporary drops of about 35% to 50%."
+        ),
+    },
+    SIMPLE_BLEND_KEY: {
+        "simple_name": "Adaptive Growth & Rotation Blend",
+        "dropdown": "Flagship Dual-Engine (10+ Years) - Adaptive Growth & Rotation Blend (60/40)",
+        "risk_tier": "Moderate-High (Dual Engine)",
+        "horizon": "10+ years",
+        "typical_dip": "20% to 30%",
+        "uses_leverage": "Yes (2x/3x Blended)",
+        "best_for": "Flagship 60/40 blend of HGS-A and FR9 2.0x (10+ yrs)",
+        "summary": (
+            "Flagship Dual-Engine (10+ Years): Combines 60% High Growth Switch Adaptive (daily US equity stress gate) "
+            "with 40% FactorReal9 2.0x (monthly multi-asset rotation with Minimum Variance sizing), rebalanced at month-end "
+            "when sleeve drift reaches 5%. Built for tax-sheltered retirement accounts; expect temporary drops of about 20% to 30%."
         ),
     },
 }
@@ -1530,10 +1545,14 @@ def _run_simple_comparison_core(
     req_tickers = {"SPY"}
     use_tr = True
     for k in available_keys:
-        sc = cfg_strategies[k]
-        req_tickers.update(collect_required_tickers(sc))
-        if not bool(sc.get("use_total_return", True)):
-            use_tr = False
+        sub_keys = ("mid_ladder_adaptive", "factor_real9_2_0x_minvar_50") if k == SIMPLE_BLEND_KEY else (k,)
+        for sk in sub_keys:
+            if sk not in cfg_strategies:
+                continue
+            sc = cfg_strategies[sk]
+            req_tickers.update(collect_required_tickers(sc))
+            if not bool(sc.get("use_total_return", True)):
+                use_tr = False
 
     cmp_prices_df, _, _, _ = get_merged_prices_for_tickers(
         tickers=sorted(req_tickers),
@@ -1548,6 +1567,34 @@ def _run_simple_comparison_core(
 
     nav_by_key: Dict[str, pd.Series] = {}
     for k in available_keys:
+        if k == SIMPLE_BLEND_KEY:
+            if "mid_ladder_adaptive" not in cfg_strategies or "factor_real9_2_0x_minvar_50" not in cfg_strategies:
+                continue
+            blend_meta_cfg = {
+                "sleeves": [
+                    {"source": "mid_ladder_adaptive", "weight": 60.0},
+                    {"source": "factor_real9_2_0x_minvar_50", "weight": 40.0},
+                ],
+                "rebalance_policy": "Monthly (Month-End, 5% Drift Band)",
+                "start_date": "1988-01-01",
+                "end_date": cmp_prices_df.index.max().strftime("%Y-%m-%d"),
+                "starting_value": 10000.0,
+                "benchmark_ticker": "SPY",
+                "trading_cost_pct": 0.05,
+            }
+            res = run_meta_portfolio_backtest(
+                cmp_prices_df,
+                {"strategies": copy.deepcopy(cfg_strategies)},
+                blend_meta_cfg,
+                rf_annual=0.03,
+            )
+            if not res.get("error"):
+                eq_df = res.get("equity_df")
+                if eq_df is not None and not eq_df.empty and "Blended Meta-Portfolio" in eq_df.columns:
+                    s_nav = eq_df["Blended Meta-Portfolio"].dropna().astype(float)
+                    if len(s_nav) >= 20:
+                        nav_by_key[k] = s_nav
+            continue
         sc = copy.deepcopy(cfg_strategies[k])
         sc["backtest"]["starting_value"] = 10000.0
         sc["backtest"]["recurring_cashflow"] = 0.0
@@ -1675,6 +1722,15 @@ def _compute_simple_comparison_strip(
         return pd.DataFrame(), None
 
     merge_mode = cfg.get("csv_merge_mode", "Stitch (Backfill older CSV + live Yahoo)")
+    needed_strat_keys = []
+    for k in available_keys:
+        if k == SIMPLE_BLEND_KEY:
+            for sk in ("mid_ladder_adaptive", "factor_real9_2_0x_minvar_50"):
+                if sk in cfg["strategies"] and sk not in needed_strat_keys:
+                    needed_strat_keys.append(sk)
+        elif k in cfg["strategies"] and k not in needed_strat_keys:
+            needed_strat_keys.append(k)
+
     strats_subset = {
         k: {
             "name": cfg["strategies"][k].get("name"),
@@ -1693,17 +1749,20 @@ def _compute_simple_comparison_strip(
                 if bk not in ("starting_value", "recurring_cashflow", "recurring_frequency", "one_time_cashflows")
             },
         }
-        for k in available_keys
+        for k in needed_strat_keys
     }
     strats_json = json.dumps(strats_subset, sort_keys=True, default=str)
+    tg_key_sig = hashlib.sha256(str(cfg.get("tiingo_api_key", "")).strip().encode("utf-8")).hexdigest()[:8]
     fingerprint = hashlib.sha256(
-        f"simple_strip_v4|{merge_mode}|{','.join(available_keys)}|{strats_json}".encode("utf-8")
+        f"simple_strip_v5|{merge_mode}|{','.join(available_keys)}|{tg_key_sig}|{strats_json}".encode("utf-8")
     ).hexdigest()
 
-    # Check if caller passed private session CSV overrides or a plain dict (e.g. unit tests)
+    from config_data import is_cloud_mode as _is_cloud_mode
+    # Keep Cloud Mode strictly per-session so visitor Tiingo keys/uploads never share cache
     has_private_csvs = (
         bool(getattr(csv_overrides, "has_session_overrides", False))
         or isinstance(csv_overrides, dict)
+        or _is_cloud_mode()
     )
 
     if not has_private_csvs:
@@ -1756,6 +1815,300 @@ def _style_simple_comparison_strip(strip_df: pd.DataFrame, selected_key: str):
     return disp_df.style.apply(_row_style, axis=1)
 
 
+def _render_simple_blend_live_section(
+    cfg: Dict,
+    csv_overrides: Dict[str, pd.Series],
+    finnhub_key: str,
+    include_intraday: bool,
+    acct_val: float,
+) -> None:
+    """Render live regime card, combined 60/40 targets, and history for Adaptive Growth & Rotation Blend."""
+    from config_data import is_cloud_mode as _is_cloud_mode
+
+    hgs_cfg = cfg["strategies"]["mid_ladder_adaptive"]
+    fr9_cfg = cfg["strategies"]["factor_real9_2_0x_minvar_50"]
+    req_tickers = sorted(
+        set(collect_required_tickers(hgs_cfg))
+        | set(collect_required_tickers(fr9_cfg))
+        | {"SPY"}
+    )
+    with st.spinner("Checking latest market prices for both engines..."):
+        prices_df, errors, live_quotes, _ = get_merged_prices_for_tickers(
+            tickers=req_tickers,
+            use_total_return=True,
+            csv_overrides=csv_overrides,
+            csv_merge_mode=cfg.get("csv_merge_mode", "Stitch (Backfill older CSV + live Yahoo)"),
+            finnhub_key=finnhub_key,
+            include_intraday_preview=include_intraday,
+        )
+
+    if prices_df.empty:
+        st.error("Unable to load market prices right now. Click Refresh Market Data in the left sidebar and try again.")
+        return
+    if errors:
+        st.warning("Price data notice: " + "; ".join(f"{t}: {m}" for t, m in errors.items()))
+
+    _, diag_h = evaluate_signals(prices_df, hgs_cfg)
+    _, diag_f = evaluate_signals(prices_df, fr9_cfg)
+    if diag_h.get("error"):
+        st.error(f"HGS-A engine notice: {diag_h['error']}")
+        return
+    if diag_f.get("error"):
+        st.error(f"FR9 2.0x engine notice: {diag_f['error']}")
+        return
+    if "latest_date" not in diag_h or "latest_date" not in diag_f:
+        st.warning("Not enough price history to calculate today's blended signal yet.")
+        return
+
+    latest_dt = min(diag_h["latest_date"], diag_f["latest_date"])
+    latest_date_str = latest_dt.strftime("%Y-%m-%d")
+
+    h_today = diag_h["delayed_regime_latest"]
+    h_next = diag_h["raw_regime_latest"]
+    f_today = diag_f["delayed_regime_latest"]
+    f_pending_me = bool(diag_f.get("pending_month_end_execution", False))
+
+    _, why_h, stress_score, storm_th = _build_simple_mode_and_why(hgs_cfg, diag_h)
+    h_def = (h_today == "Safe Assets")
+    f_def = (f_today == "Safe Assets")
+
+    if (not h_def) and (not f_def):
+        mode_title = "Full Offense (Both Engines Active)"
+        card_cls = "alert-hold"
+    elif h_def and f_def:
+        mode_title = "Full Defense (Both Engines in Safety)"
+        card_cls = "alert-pending"
+    else:
+        mode_title = "Split Mode (One Engine Offense, One Defense)"
+        card_cls = "alert-pending" if h_def else "alert-hold"
+
+    h_lbl = "Defense (Safety)" if h_def else "Offense (Growth)"
+    f_lbl = "Defense (Safety)" if f_def else "Offense (Multi-Asset)"
+    why_text = (
+        f"<strong>60% HGS-A (Daily):</strong> {h_lbl}. {why_h}<br>"
+        f"<strong>40% FR9 2.0x (Monthly):</strong> {f_lbl} (month-end dual inflation/credit canary &amp; 60-day MinVar)."
+    )
+
+    gauge_html = ""
+    if stress_score is not None and np.isfinite(stress_score) and storm_th is not None and storm_th > 0:
+        scale_max = max(60.0, float(storm_th) * 1.75, float(stress_score) * 1.1)
+        fill_pct = min(100.0, max(3.0, (float(stress_score) / scale_max) * 100.0))
+        mark_pct = min(96.0, max(4.0, (float(storm_th) / scale_max) * 100.0))
+        bar_color = "#f59e0b" if h_def else "#22c55e"
+        gauge_html = (
+            '<div style="margin-top:12px;">'
+            '<div style="display:flex; justify-content:space-between; font-size:0.80rem; opacity:0.9; margin-bottom:4px;">'
+            f'<span>Calm (0)</span><span>HGS-A Storm Alarm ({storm_th:.0f})</span><span>Extreme ({scale_max:.0f})</span>'
+            '</div>'
+            '<div style="position:relative; height:10px; background:rgba(255,255,255,0.22); border-radius:999px;">'
+            f'<div style="width:{fill_pct:.1f}%; height:100%; background:{bar_color}; border-radius:999px;"></div>'
+            f'<div style="position:absolute; left:{mark_pct:.1f}%; top:-3px; bottom:-3px; width:2px; background:#ffffff;" title="Storm Alarm"></div>'
+            '</div>'
+            '</div>'
+        )
+
+    st.markdown(
+        f"""
+        <div class="{card_cls}">
+            <div style="font-size:0.84rem; opacity:0.9; margin-bottom:4px;">
+                UPDATED MARKET CHECK | {latest_date_str}
+            </div>
+            <h3 style="margin:0 0 8px 0;">Today's Mode: {mode_title}</h3>
+            <p style="margin:0; font-size:1.00rem; line-height:1.50;">{why_text}</p>
+            {gauge_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if h_next != h_today:
+        nxt_h = "Defense (Safety Mode)" if h_next == "Safe Assets" else "Offense (Growth Mode)"
+        st.warning(
+            f"Heads up (60% HGS-A Sleeve): If today's market conditions hold through the 4:00 PM ET close, "
+            f"tomorrow's HGS-A sleeve switches to **{nxt_h}**."
+        )
+    if f_pending_me:
+        st.warning(
+            f"Heads up (40% FR9 2.0x Sleeve): Month-end scores just finalized. Tomorrow's FR9 sleeve shifts to: "
+            f"**{diag_f.get('provisional_holdings_str', '')}**."
+        )
+
+    w_h = diag_h.get("target_weights_today") or normalize_allocations(hgs_cfg["allocations"]).get(h_today, {})
+    w_f = diag_f.get("target_weights_today") or {}
+    target_weights: Dict[str, float] = {}
+    for tkr, w in w_h.items():
+        if abs(w) > 1e-6:
+            target_weights[tkr] = target_weights.get(tkr, 0.0) + 0.60 * float(w)
+    for tkr, w in w_f.items():
+        if abs(w) > 1e-6:
+            target_weights[tkr] = target_weights.get(tkr, 0.0) + 0.40 * float(w)
+
+    hdr_w1, hdr_w2 = st.columns([1.8, 1.4])
+    with hdr_w1:
+        st.subheader("What to Own Today (Combined 60/40 Target)")
+    with hdr_w2:
+        whole_shares_only = st.checkbox(
+            "Whole Shares Only (No Fractional ETFs / Show Leftover Cash)",
+            value=bool(st.session_state.get("whole_shares_only", False)),
+            key="simple_whole_shares_toggle_blend",
+            help="Turn on if your brokerage does not support fractional ETF shares. Rounds shares down so your orders stay within your balance.",
+        )
+        st.session_state["whole_shares_only"] = bool(whole_shares_only)
+
+    etf_rows = []
+    used_finnhub = False
+    total_actual_cost = 0.0
+    all_prices_ok = True
+    for tkr, w in sorted(target_weights.items(), key=lambda kv: (-kv[1], kv[0])):
+        if abs(w) <= 1e-6:
+            continue
+        px, px_src = latest_ticker_price(tkr, prices_df, live_quotes)
+        if px_src == "Finnhub Live":
+            used_finnhub = True
+        tgt_dlr = acct_val * w
+        if px and px > 0:
+            if whole_shares_only:
+                sh_int = int(math.floor(tgt_dlr / px))
+                act_cost = float(sh_int) * px
+                total_actual_cost += act_cost
+                etf_rows.append(
+                    {
+                        "Ticker": tkr,
+                        "What It Is": _describe_etf_plain(tkr),
+                        "Split (%)": f"{w * 100.0:.1f}%",
+                        "Whole Shares": f"{sh_int:,d}",
+                        "Est. Order Cost ($)": f"${act_cost:,.2f}",
+                        "Latest Price ($)": f"${px:,.2f}",
+                    }
+                )
+            else:
+                tgt_sh = tgt_dlr / px
+                total_actual_cost += tgt_dlr
+                etf_rows.append(
+                    {
+                        "Ticker": tkr,
+                        "What It Is": _describe_etf_plain(tkr),
+                        "Split (%)": f"{w * 100.0:.1f}%",
+                        "Target Amount ($)": f"${tgt_dlr:,.2f}",
+                        "Est. Shares": f"{tgt_sh:,.2f}",
+                        "Latest Price ($)": f"${px:,.2f}",
+                    }
+                )
+        else:
+            all_prices_ok = False
+            etf_rows.append(
+                {
+                    "Ticker": tkr,
+                    "What It Is": _describe_etf_plain(tkr),
+                    "Split (%)": f"{w * 100.0:.1f}%",
+                    ("Whole Shares" if whole_shares_only else "Target Amount ($)"): "-",
+                    ("Est. Order Cost ($)" if whole_shares_only else "Est. Shares"): "-",
+                    "Latest Price ($)": "-",
+                }
+            )
+
+    if etf_rows:
+        st.dataframe(pd.DataFrame(etf_rows), width="stretch", hide_index=True)
+        if whole_shares_only and all_prices_ok:
+            leftover_cash = max(0.0, acct_val - total_actual_cost)
+            leftover_pct = (leftover_cash / acct_val * 100.0) if acct_val > 0 else 0.0
+            st.info(
+                f"**Whole-Share Cash Buffer:** Estimated order total is **${total_actual_cost:,.2f}**, "
+                f"leaving **${leftover_cash:,.2f} ({leftover_pct:.1f}%)** safely uninvested in cash so limit orders clear cleanly."
+            )
+
+    default_src = "Tiingo API / Uploaded CSV" if _is_cloud_mode() else "Yahoo Finance / Local DB"
+    src_note = (
+        f"Prices combine live intraday quotes (Finnhub) and daily market closes through {latest_date_str}."
+        if used_finnhub
+        else f"Prices reflect latest daily market closes through {latest_date_str} ({default_src})."
+    )
+    st.caption(
+        src_note
+        + " Rebalance sleeve totals back to 60/40 at month-end only when sleeve drift reaches 5%. "
+        "Use limit orders between 3:45 PM and 3:55 PM ET (if spreads exceed 60 bps on EFO/EET or 50 bps on UBT, substitute 1x EFA/EEM/TLT)."
+    )
+
+    # Historical Reality Check for the 60/40 Meta-Portfolio
+    blend_meta_cfg = {
+        "sleeves": [
+            {"source": "mid_ladder_adaptive", "weight": 60.0},
+            {"source": "factor_real9_2_0x_minvar_50", "weight": 40.0},
+        ],
+        "rebalance_policy": "Monthly (Month-End, 5% Drift Band)",
+        "start_date": "1988-01-01",
+        "end_date": prices_df.index.max().strftime("%Y-%m-%d"),
+        "starting_value": 10000.0,
+        "benchmark_ticker": "SPY",
+        "trading_cost_pct": 0.05,
+    }
+    bt_meta = run_meta_portfolio_backtest(prices_df, cfg, blend_meta_cfg, rf_annual=0.03)
+    if not bt_meta.get("error"):
+        eq_df = bt_meta.get("equity_df")
+        if eq_df is not None and not eq_df.empty and "Blended Meta-Portfolio" in eq_df.columns:
+            s_nav = eq_df["Blended Meta-Portfolio"].dropna().astype(float)
+            if len(s_nav) >= 20:
+                stats = compute_performance_stats(s_nav, bench_nav=None, rf_annual=0.03)
+                peak = s_nav.cummax()
+                dd = (s_nav / peak) - 1.0
+                trough_dt = dd.idxmin()
+                peak_dt = s_nav.loc[:trough_dt].idxmax()
+                max_dd_pct = float(dd.loc[trough_dt]) * 100.0
+                worst_dollars = abs(float(dd.loc[trough_dt])) * acct_val
+                # Longest recovery wait
+                max_wait_days = 0
+                cur_peak_dt = s_nav.index[0]
+                cur_peak_val = float(s_nav.iloc[0])
+                for dt_i, val_i in s_nav.items():
+                    if val_i >= cur_peak_val:
+                        max_wait_days = max(max_wait_days, int((dt_i - cur_peak_dt).days))
+                        cur_peak_val = float(val_i)
+                        cur_peak_dt = dt_i
+                max_wait_days = max(max_wait_days, int((s_nav.index[-1] - cur_peak_dt).days))
+                wait_str = (
+                    f"{max_wait_days / 365.25:.1f} years"
+                    if max_wait_days >= 365
+                    else f"{max(1, int(round(max_wait_days / 30.4)))} months"
+                )
+                st_yr = s_nav.index[0].year
+                en_yr = s_nav.index[-1].year
+                st.markdown("#### Historical Reality Check (What Growth and Rough Patches Looked Like)")
+                hm1, hm2, hm3 = st.columns(3)
+                hm1.metric(
+                    "Average Yearly Growth",
+                    f"{float(stats['cagr']) * 100.0:.1f}% / yr",
+                    delta=f"Simulated {st_yr} to {en_yr}",
+                    delta_color="off",
+                )
+                hm2.metric(
+                    "Worst Historical Drop",
+                    f"{max_dd_pct:.1f}%",
+                    delta=f"-${worst_dollars:,.0f} on ${acct_val:,.0f} ({peak_dt.strftime('%b %Y')} to {trough_dt.strftime('%b %Y')})",
+                    delta_color="off",
+                )
+                hm3.metric(
+                    "Longest Wait to Recover",
+                    wait_str,
+                    delta="From prior high back to even",
+                    delta_color="off",
+                )
+                st.caption(
+                    f"Based on daily-close historical simulation ({st_yr}-{en_yr}, including estimated fees and trading costs). "
+                    "Past results do not guarantee future performance, and future drops can be deeper or longer."
+                )
+
+    st.markdown("#### Save Bookmark Link or Add Check-In Reminder")
+    _render_share_and_calendar_bar(
+        mode="Simplified",
+        strat_key=SIMPLE_BLEND_KEY,
+        strat_name="Adaptive Growth & Rotation Blend (60/40)",
+        acct_val=acct_val,
+        whole_shares_only=whole_shares_only,
+        is_monthly=False,
+        key_prefix=f"simple_{SIMPLE_BLEND_KEY}",
+    )
+
+
 def render_simple_dashboard(
     cfg: Dict,
     csv_overrides: Dict[str, pd.Series],
@@ -1772,7 +2125,11 @@ def render_simple_dashboard(
         "Pick a risk level below to see whether markets look calm or stormy today, and which funds to hold."
     )
 
-    available_keys = [k for k in SIMPLE_STRATEGY_ORDER if k in cfg["strategies"]]
+    available_keys = [
+        k for k in SIMPLE_STRATEGY_ORDER
+        if (k in cfg["strategies"])
+        or (k == SIMPLE_BLEND_KEY and "mid_ladder_adaptive" in cfg["strategies"] and "factor_real9_2_0x_minvar_50" in cfg["strategies"])
+    ]
     if not available_keys:
         available_keys = [k for k in cfg["strategies"].keys() if k != "aggressive_ladder"]
 
@@ -1795,8 +2152,12 @@ def render_simple_dashboard(
             format_func=_simple_strat_label,
             key="simple_selected_strat",
         )
-    strat_cfg = cfg["strategies"][sel_key]
-    saved_val = float(strat_cfg.get("live_account", {}).get("account_value", 25000.0))
+    is_blend_sel = (sel_key == SIMPLE_BLEND_KEY)
+    strat_cfg = None if is_blend_sel else cfg["strategies"][sel_key]
+    if is_blend_sel:
+        saved_val = float(cfg.setdefault("meta_portfolio", {}).get("account_value", 25000.0))
+    else:
+        saved_val = float(strat_cfg.get("live_account", {}).get("account_value", 25000.0))
     if saved_val < 100.0:
         saved_val = 25000.0
 
@@ -1812,7 +2173,10 @@ def render_simple_dashboard(
                 help="Enter your dollar amount to see exact dollar and share targets below.",
             )
         )
-    strat_cfg["live_account"]["account_value"] = acct_val
+    if is_blend_sel:
+        cfg.setdefault("meta_portfolio", {})["account_value"] = acct_val
+    else:
+        strat_cfg["live_account"]["account_value"] = acct_val
 
     if sel_key in SIMPLE_STRATEGY_META:
         st.caption(SIMPLE_STRATEGY_META[sel_key]["summary"])
@@ -1857,7 +2221,7 @@ def render_simple_dashboard(
                         "How Long to Leave Money Invested": m["horizon"],
                         "Typical Temporary Drop": m["typical_dip"],
                         "Uses Leveraged Funds?": m["uses_leverage"],
-                        "Strategy": cfg["strategies"][k]["name"],
+                        "Strategy": (m["simple_name"] if k == SIMPLE_BLEND_KEY else cfg["strategies"][k]["name"]),
                     }
                 )
         st.dataframe(pd.DataFrame(guide_rows), width="stretch", hide_index=True)
@@ -1866,6 +2230,28 @@ def render_simple_dashboard(
             "Money needed for a fixed bill within 2 years belongs in plain cash or Treasury bills. "
             "An advanced Very High Risk (100% 3x Tech) option is available in Expert Mode."
         )
+
+    if is_blend_sel:
+        _render_simple_blend_live_section(
+            cfg=cfg,
+            csv_overrides=csv_overrides,
+            finnhub_key=finnhub_key,
+            include_intraday=include_intraday,
+            acct_val=acct_val,
+        )
+        st.warning(
+            "**Canadian Investors:** Avoid standard **Wealthsimple (Core)** for these strategies. "
+            "Because these funds trade in US dollars, standard Wealthsimple charges repeated 1.5% currency conversion fees "
+            "every time you switch funds (or CA$10/month + tax for a USD account unless you have Premium status), which quickly "
+            "drains returns. Use a brokerage with free USD cash holding (such as Questrade or IBKR Canada) instead."
+        )
+        st.button(
+            "Read the Canadian TFSA Brokerage Guide (Opens Expert Tab) ->",
+            key="simple_open_ca_guide_btn_blend",
+            on_click=_cb_open_canadian_tfsa_guide,
+            width="content",
+        )
+        return
 
     with st.spinner("Checking latest market prices..."):
         prices_df, errors, live_quotes, _ = get_merged_prices(
@@ -2049,7 +2435,7 @@ def render_simple_dashboard(
     src_note = (
         f"Prices combine live intraday quotes (Finnhub) and daily market closes through {latest_date_str}."
         if used_finnhub
-        else f"Prices reflect latest daily market closes through {latest_date_str} (Yahoo Finance)."
+        else f"Prices reflect latest daily market closes through {latest_date_str} ({'Tiingo API / Uploaded CSV' if __import__('config_data').is_cloud_mode() else 'Yahoo Finance / Local DB'})."'
     )
     st.caption(src_note)
 
