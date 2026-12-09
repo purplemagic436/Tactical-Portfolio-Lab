@@ -1158,6 +1158,7 @@ SIMPLE_ETF_DESCRIPTIONS: Dict[str, str] = {
     "URE": "2x Leveraged US Real Estate (High Risk - Moves 2x Daily)",
     "UST": "2x Leveraged US Treasury Bonds (Moderate-High Risk)",
     "UBT": "2x Leveraged Long-Term US Treasury Bonds (High Risk)",
+    "EDV": "Extended Duration US Treasury Bonds (Zero-Coupon STRIPS, ~1.5x TLT Sensitivity)",
     "SPMO": "Top-Trending Large US Stocks (No Leverage)",
     "QUAL": "High-Quality Large US Stocks (No Leverage)",
     "GLDM": "Physical Gold",
@@ -2026,7 +2027,7 @@ def _render_simple_blend_live_section(
     st.caption(
         src_note
         + " Rebalance sleeve totals back to 60/40 at month-end only when sleeve drift reaches 5%. "
-        "Use limit orders between 3:45 PM and 3:55 PM ET (if spreads exceed 60 bps on EFO/EET or 50 bps on UBT, substitute 1x EFA/EEM/TLT)."
+        "Use limit orders between 3:45 PM and 3:55 PM ET (if spreads exceed 60 bps on EFO/EET, substitute 1x EFA/EEM at the same dollar weight)."
     )
 
     # Historical Reality Check for the 60/40 Meta-Portfolio

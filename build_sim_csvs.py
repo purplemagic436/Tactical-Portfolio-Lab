@@ -208,7 +208,7 @@ def main() -> None:
         "TIP", "VIPSX", "SPY", "IWM", "EFA", "VGTSX", "EEM", "VEIEX",
         "VNQ", "VGSIX", "DBC", "QRAAX", "PCRIX", "TLT", "VUSTX", "BIL",
         # Return-stacked, 2x leveraged & ultra-short bond ETFs/proxies
-        "RSST", "RSSB", "VT", "SSO", "QLD", "UWM", "EFO", "EET", "URE", "UST", "UBT",
+        "RSST", "RSSB", "VT", "SSO", "QLD", "UWM", "EFO", "EET", "URE", "UST", "UBT", "EDV",
         "PULS", "MINT", "VFSTX",
         # Macro filter & multi-strategy backfills
         "HYG", "VWEHX", "SHY", "VFISX", "AGG", "VBMFX", "LQD", "VFICX", "VWESX",
@@ -430,6 +430,8 @@ def main() -> None:
     ure_full = _build_2x_etf(_col(px, "URE"), vnq_full, rf_daily, 0.0145) if vnq_full is not None else None
     ust_full = _build_2x_etf(_col(px, "UST"), ief_full, rf_daily, 0.0120)
     ubt_full = _build_2x_etf(_col(px, "UBT"), tlt_full, rf_daily, 0.0125)
+    edv_proxy_ret = 1.45 * tlt_full.pct_change().fillna(0.0) - 0.45 * rf_daily.reindex(tlt_full.index).fillna(0.0)
+    edv_full = stitch_backwards(_col(px, "EDV"), edv_proxy_ret)
 
     core_outputs = {
         "QQQ": qqq_full,
@@ -483,6 +485,7 @@ def main() -> None:
         "URE": ure_full,
         "UST": ust_full,
         "UBT": ubt_full,
+        "EDV": edv_full,
         "KMLM": kmlm_full,
         "DBMF": dbmf_full,
         "CTA": cta_full,

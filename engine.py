@@ -2888,10 +2888,11 @@ def run_hgsa_backtest(
     def _day_cost_rate(idx_i: int) -> Tuple[float, bool]:
         if not use_crisis_slip:
             return base_cost_rate, False
+        prev_i = max(0, idx_i - 1)
         in_crisis = (
-            (np.isfinite(vol1_arr[idx_i]) and vol1_arr[idx_i] > crisis_vol_trigger)
-            or (np.isfinite(vol2_arr[idx_i]) and vol2_arr[idx_i] > crisis_vol_trigger)
-            or (np.isfinite(vix_arr[idx_i]) and vix_arr[idx_i] > 25.0)
+            (np.isfinite(vol1_arr[prev_i]) and vol1_arr[prev_i] > crisis_vol_trigger)
+            or (np.isfinite(vol2_arr[prev_i]) and vol2_arr[prev_i] > crisis_vol_trigger)
+            or (np.isfinite(vix_arr[prev_i]) and vix_arr[prev_i] > 25.0)
         )
         return (base_cost_rate + crisis_extra_rate, True) if in_crisis else (base_cost_rate, False)
 
@@ -5045,6 +5046,7 @@ def run_meta_portfolio_backtest(
     meta_rebal_events = 0
     meta_turnover = 0.0
 
+    pending_reb = False
     for i in range(1, n):
         prev_ts = sim_idx[i - 1]
         curr_ts = sim_idx[i]
@@ -5057,28 +5059,8 @@ def run_meta_portfolio_backtest(
         if denom > 0:
             cur_w = {lbl: cur_w[lbl] * (1.0 + float(r_row[lbl])) / denom for lbl in labels}
 
-        do_reb = False
-        if reb_policy == "Quarterly (90-Day)":
-            do_reb = (curr_ts - last_reb_dt).days >= 90
-        elif reb_policy == "Monthly (Month-End)":
-            if i < n - 1:
-                next_ts = sim_idx[i + 1]
-                do_reb = (next_ts.month != curr_ts.month) or (next_ts.year != curr_ts.year)
-            else:
-                do_reb = bool(curr_ts.normalize() >= (curr_ts + pd.offsets.BMonthEnd(0)).normalize())
-        elif reb_policy == "Monthly (Month-End, 5% Drift Band)":
-            if i < n - 1:
-                next_ts = sim_idx[i + 1]
-                is_me_day = (next_ts.month != curr_ts.month) or (next_ts.year != curr_ts.year)
-            else:
-                is_me_day = bool(curr_ts.normalize() >= (curr_ts + pd.offsets.BMonthEnd(0)).normalize())
-            do_reb = is_me_day and (max(abs(cur_w[lbl] - target_w_map[lbl]) for lbl in labels) >= 0.05)
-        elif reb_policy == "5% Sleeve Drift Band":
-            do_reb = max(abs(cur_w[lbl] - target_w_map[lbl]) for lbl in labels) >= 0.05
-        elif reb_policy == "10% Sleeve Drift Band":
-            do_reb = max(abs(cur_w[lbl] - target_w_map[lbl]) for lbl in labels) >= 0.10
-
-        if do_reb:
+        # v5.1: Execute any meta rebalance triggered at prior close (t+1 execution matches live SOP)
+        if pending_reb:
             t_over = sum(abs(target_w_map[lbl] - cur_w[lbl]) for lbl in labels)
             if t_over > 1e-4:
                 meta_turnover += t_over
@@ -5086,6 +5068,27 @@ def run_meta_portfolio_backtest(
                 cur_w = dict(target_w_map)
                 last_reb_dt = curr_ts
                 meta_rebal_events += 1
+            pending_reb = False
+
+        trigger_reb = False
+        if reb_policy == "Quarterly (90-Day)":
+            trigger_reb = (curr_ts - last_reb_dt).days >= 90
+        elif reb_policy == "Monthly (Month-End)":
+            if i < n - 1:
+                next_ts = sim_idx[i + 1]
+                trigger_reb = (next_ts.month != curr_ts.month) or (next_ts.year != curr_ts.year)
+        elif reb_policy == "Monthly (Month-End, 5% Drift Band)":
+            if i < n - 1:
+                next_ts = sim_idx[i + 1]
+                is_me_day = (next_ts.month != curr_ts.month) or (next_ts.year != curr_ts.year)
+                trigger_reb = is_me_day and (max(abs(cur_w[lbl] - target_w_map[lbl]) for lbl in labels) >= 0.05)
+        elif reb_policy == "5% Sleeve Drift Band":
+            trigger_reb = max(abs(cur_w[lbl] - target_w_map[lbl]) for lbl in labels) >= 0.05
+        elif reb_policy == "10% Sleeve Drift Band":
+            trigger_reb = max(abs(cur_w[lbl] - target_w_map[lbl]) for lbl in labels) >= 0.10
+
+        if trigger_reb:
+            pending_reb = True
 
     blend_nav_s = pd.Series(blend_nav, index=sim_idx, name="Blended Meta-Portfolio")
     blend_dd_s = ((blend_nav_s / blend_nav_s.cummax()) - 1.0) * 100.0
