@@ -2435,7 +2435,10 @@ def render_simple_dashboard(
     src_note = (
         f"Prices combine live intraday quotes (Finnhub) and daily market closes through {latest_date_str}."
         if used_finnhub
-        else f"Prices reflect latest daily market closes through {latest_date_str} ({'Tiingo API / Uploaded CSV' if __import__('config_data').is_cloud_mode() else 'Yahoo Finance / Local DB'})."'
+        else (
+            f"Prices reflect latest daily market closes through {latest_date_str} "
+            + ("(Tiingo API / Uploaded CSV)." if __import__("config_data").is_cloud_mode() else "(Yahoo Finance / Local DB).")
+        )
     )
     st.caption(src_note)
 
