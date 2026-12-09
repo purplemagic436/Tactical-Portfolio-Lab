@@ -1,0 +1,24 @@
+﻿# Local market data, SQLite databases, and proxy archives (NEVER commit)
+*.sqlite
+*.sqlite3
+*.db
+*.7z
+*.zip
+sim_csvs/
+prices_22_tickers.csv
+engine_reference_nav*.csv
+live_prospective_log.csv
+
+# Local research folders, backups, and secrets
+Backtest results/
+For Review/
+*.bak
+*.v4bak
+*.compliance.bak
+.streamlit/secrets.toml
+__pycache__/
+*.pyc
+
+ladder_config.json
+
+ladder_config.json
