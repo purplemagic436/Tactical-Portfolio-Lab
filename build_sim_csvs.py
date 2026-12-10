@@ -273,14 +273,16 @@ def main() -> None:
         include_eq=False,
     )
 
-    mf_excess = tsmom_4.copy()
+    # Apply 0.98%/yr fee only to uncosted synthetic tsmom_4; real funds (AQMIX/DBMF/KMLM) + IEF already embed >= 1.0% ER
+    mf_excess = tsmom_4 - (0.0098 / 252.0)
     for mf_tkr in ["AQMIX", "DBMF", "KMLM"]:
         s_mf = _col(px, mf_tkr)
         if s_mf is not None:
-            ex_mf = s_mf.pct_change().dropna() - rf_daily.reindex(s_mf.index).fillna(0.0)
+            s_mf_ret = s_mf.pct_change().dropna()
+            ex_mf = s_mf_ret - rf_daily.reindex(s_mf_ret.index).fillna(0.0)
             mf_excess.loc[ex_mf.index] = ex_mf
 
-    rsbt_proxy_ret = bond_ret + mf_excess - (0.0098 / 252.0)
+    rsbt_proxy_ret = bond_ret + mf_excess
     rsbt_full = stitch_backwards(_col(px, "RSBT"), rsbt_proxy_ret)
 
     # --- v0.2d Standalone Managed Futures & Gold+Equity Backfills (KMLM, DBMF, CTA, GDE) ---
@@ -294,17 +296,21 @@ def main() -> None:
         dbmf_full = stitch_backwards(_col(px, "DBMF"), dbmf_pre)
 
     # KMLM (Dec 2020, 0.90% ER): T-bill + 3-sector non-equity TSMOM -> AQMIX -> DBMF -> live KMLM
-    kmlm_pre_ex = tsmom_3.copy()
+    # Apply ER only to uncosted synthetic tsmom_3; real AQMIX/DBMF returns are already net of fees
+    kmlm_pre_ex = tsmom_3 - (0.0090 / 252.0)
+    cta_pre_ex = tsmom_3 - (0.0086 / 252.0)
     for mf_tkr in ["AQMIX", "DBMF"]:
         s_mf = _col(px, mf_tkr)
         if s_mf is not None:
-            ex_mf = s_mf.pct_change().dropna() - rf_daily.reindex(s_mf.index).fillna(0.0)
+            s_mf_ret = s_mf.pct_change().dropna()
+            ex_mf = s_mf_ret - rf_daily.reindex(s_mf_ret.index).fillna(0.0)
             kmlm_pre_ex.loc[ex_mf.index] = ex_mf
-    kmlm_proxy_ret = rf_daily + kmlm_pre_ex - (0.0090 / 252.0)
+            cta_pre_ex.loc[ex_mf.index] = ex_mf
+    kmlm_proxy_ret = rf_daily + kmlm_pre_ex
     kmlm_full = stitch_backwards(_col(px, "KMLM"), kmlm_proxy_ret)
 
     # CTA (Mar 2022, 0.86% net ER): T-bill + 3-sector non-equity TSMOM -> AQMIX -> DBMF -> live CTA
-    cta_proxy_ret = rf_daily + kmlm_pre_ex - (0.0086 / 252.0)
+    cta_proxy_ret = rf_daily + cta_pre_ex
     cta_full = stitch_backwards(_col(px, "CTA"), cta_proxy_ret)
 
     # GDE (Mar 2022, 0.20% ER + ~0.15% roll): 90% US Equity + 90% Gold - 80% T-bills - 0.35%/yr -> live GDE

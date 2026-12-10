@@ -2917,6 +2917,8 @@ def run_hgsa_backtest(
     total_cost_paid_turnover = 0.0
 
     for i in range(1, n):
+        # Capture prior-close (t-1) weights before day t returns for strict t+1 drift check
+        prev_close_weights = dict(weights)
         prev_ts = sim_idx[i - 1]
         curr_ts = sim_idx[i]
         row_ret = asset_rets.iloc[i]
@@ -2986,8 +2988,8 @@ def run_hgsa_backtest(
             last_reb_date = curr_ts
             total_switches += 1
         else:
-            # Intra-regime rebalancing compares held weights against live inverse-vol target
-            # so inverse-vol tilts update only when the drift band or quarterly clock fires
+            # Intra-regime rebalancing compares prior-close (t-1) held weights against lagged inverse-vol target
+            # so drift triggers strictly on close t-1 and executes on session t (strict t+1 parity with live SOP)
             target_w = (
                 live_target_w
                 if rebalance_policy in ("Custom Drift Band", "5% Drift Band", "Switch + 90-Day Quarterly", "Daily")
@@ -2999,8 +3001,11 @@ def run_hgsa_backtest(
             elif rebalance_policy == "Switch + 90-Day Quarterly":
                 do_reb = (curr_ts - last_reb_date).days >= 90
             elif rebalance_policy in ("Custom Drift Band", "5% Drift Band"):
-                all_t = set(weights.keys()) | set(target_w.keys())
-                do_reb = max(abs(weights.get(t, 0.0) - target_w.get(t, 0.0)) for t in all_t) >= drift_thresh
+                _, prev_target_w, _ = _resolve_hgsa_target_weights(
+                    curr_state[0], curr_state[1], float(sh_arr[i]), curr_state[2], curr_state[3], h, avail_cols
+                )
+                all_t = set(prev_close_weights.keys()) | set(prev_target_w.keys())
+                do_reb = max(abs(prev_close_weights.get(t, 0.0) - prev_target_w.get(t, 0.0)) for t in all_t) >= drift_thresh
 
             if do_reb:
                 all_t = set(weights.keys()) | set(target_w.keys())
