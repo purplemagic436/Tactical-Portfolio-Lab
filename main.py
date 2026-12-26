@@ -297,7 +297,7 @@ def _apply_url_query_params_once(cfg: dict) -> None:
                     st.session_state[f"{strat_q}_acct_val"] = amt_val
             except Exception:
                 pass
-        if strat_q in ("haa_light", "haa_lab", "lv_ladder", "mid_ladder") and cfg.get("ui_mode", "Simplified") == "Simplified":
+        if strat_q in ("nq_t0", "nq_t1", "nq_t2", "nq_t3", "nq_t4", "haa_light", "haa_lab") and cfg.get("ui_mode", "Simplified") == "Simplified":
             st.session_state["simple_selected_strat"] = strat_q
         else:
             # Expert strategy deep link opens Expert Mode -> Strategy Lab on that exact strategy
@@ -310,7 +310,7 @@ def _apply_url_query_params_once(cfg: dict) -> None:
         try:
             amt_val = float(amt_q)
             if 100.0 <= amt_val <= 1e8:
-                first_k = "haa_light" if "haa_light" in strats else next(iter(strats.keys()))
+                first_k = "nq_t2" if "nq_t2" in strats else ("haa_light" if "haa_light" in strats else next(iter(strats.keys())))
                 strats[first_k]["live_account"]["account_value"] = amt_val
                 st.session_state[f"simple_invest_amt_{first_k}"] = amt_val
         except Exception:

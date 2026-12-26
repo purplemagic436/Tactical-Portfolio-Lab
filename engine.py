@@ -21,7 +21,9 @@ from config_data import (
     deep_merge_defaults,
     get_active_regimes,
     is_civ_rbe_mode,
+    is_disc172_mode,
     is_haa_mode,
+    is_v106_mode,
     is_hgsa_mode,
     is_monthly_rotation_mode,
     parse_benchmark_spec,
@@ -3422,6 +3424,18 @@ def evaluate_signals(
         return evaluate_hgsa_signals(prices_df, strat_cfg)
     if is_civ_rbe_mode(engine_mode):
         return evaluate_civ_rbe_signals(prices_df, strat_cfg)
+    if is_disc172_mode(engine_mode):
+        from disc172_engine import evaluate_disc172_signals
+        return evaluate_disc172_signals(prices_df, strat_cfg)
+    if is_v106_mode(engine_mode):
+        from config_data import get_cached_volumes_for_tickers
+        from v106_engine import V106_ALL_39_TICKERS, evaluate_v106_signals
+        vol_df = get_cached_volumes_for_tickers(
+            V106_ALL_39_TICKERS,
+            index=prices_df.index,
+            use_total_return=bool(strat_cfg.get("use_total_return", True)),
+        )
+        return evaluate_v106_signals(prices_df, strat_cfg, volume_df=vol_df)
 
     px, basis_label, err = build_signal_series(prices_df, strat_cfg)
     if err or px.empty:
@@ -4074,6 +4088,29 @@ def run_backtest(
             strat_cfg=strat_cfg,
             rf_annual=rf_annual,
             include_sleeves=include_sleeves,
+        )
+    if is_disc172_mode(engine_mode):
+        from disc172_engine import run_disc172_backtest
+        return run_disc172_backtest(
+            prices_df=prices_df,
+            strat_cfg=strat_cfg,
+            rf_annual=rf_annual,
+            include_sleeves=include_sleeves,
+        )
+    if is_v106_mode(engine_mode):
+        from config_data import get_cached_volumes_for_tickers
+        from v106_engine import V106_ALL_39_TICKERS, run_v106_backtest
+        vol_df = get_cached_volumes_for_tickers(
+            V106_ALL_39_TICKERS,
+            index=prices_df.index,
+            use_total_return=bool(strat_cfg.get("use_total_return", True)),
+        )
+        return run_v106_backtest(
+            prices_df=prices_df,
+            strat_cfg=strat_cfg,
+            rf_annual=rf_annual,
+            include_sleeves=include_sleeves,
+            volume_df=vol_df,
         )
 
     sig_df, diagnostics = evaluate_signals(prices_df, strat_cfg)
@@ -4768,24 +4805,30 @@ def _color_return_cell(val: float) -> str:
         return ""
     v = float(val)
     if v > 0:
-        intensity = min(v / 25.0, 1.0)
-        alpha = 0.14 + 0.42 * intensity
-        return f"background-color: rgba(22, 163, 74, {alpha:.2f}); color: #052e16; font-weight: 600;"
+        t = min(v / 25.0, 1.0)
+        # Opaque emerald ramp (#14532d -> #15803d) with crisp near-white text (>= 5.0:1 WCAG AA on dark & light)
+        r = int(round(20 + (21 - 20) * t))
+        g = int(round(83 + (128 - 83) * t))
+        b = int(round(45 + (61 - 45) * t))
+        return f"background-color: #{r:02x}{g:02x}{b:02x}; color: #f0fdf4; font-weight: 600;"
     if v < 0:
-        intensity = min(abs(v) / 12.0, 1.0)
-        alpha = 0.16 + 0.44 * intensity
-        return f"background-color: rgba(220, 38, 38, {alpha:.2f}); color: #450a0a; font-weight: 600;"
-    return "background-color: rgba(156, 163, 175, 0.15); font-weight: 500;"
+        t = min(abs(v) / 12.0, 1.0)
+        # Opaque crimson ramp (#7f1d1d -> #b91c1c) with crisp near-white text (>= 6.4:1 WCAG AA on dark & light)
+        r = int(round(127 + (185 - 127) * t))
+        g = int(round(29 + (28 - 29) * t))
+        b = int(round(29 + (28 - 29) * t))
+        return f"background-color: #{r:02x}{g:02x}{b:02x}; color: #fef2f2; font-weight: 600;"
+    return "background-color: #334155; color: #f8fafc; font-weight: 500;"
 
 
 def _color_action_cell(val: str) -> str:
     if val == "BUY":
-        return "background-color: rgba(22, 163, 74, 0.25); color: #052e16; font-weight: 700;"
+        return "background-color: #15803d; color: #ffffff; font-weight: 700;"
     if val == "SELL":
-        return "background-color: rgba(220, 38, 38, 0.25); color: #450a0a; font-weight: 700;"
+        return "background-color: #b91c1c; color: #ffffff; font-weight: 700;"
     if str(val).startswith("SKIP"):
-        return "background-color: rgba(148, 163, 184, 0.24); color: #475569; font-weight: 600;"
-    return "color: #4b5563; font-weight: 600;"
+        return "background-color: #475569; color: #f8fafc; font-weight: 600;"
+    return "background-color: #334155; color: #e2e8f0; font-weight: 600;"
 
 
 def style_trade_log(df: pd.DataFrame):
@@ -4984,7 +5027,7 @@ def run_meta_portfolio_backtest(
                 else:
                     tgt_w = alloc_m.get(diag.get("delayed_regime_latest", "Calm Bull"), {})
             comp_live_weights[lbl] = tgt_w
-            if is_haa_mode(em) or is_hgsa_mode(em):
+            if is_haa_mode(em) or is_hgsa_mode(em) or is_v106_mode(em):
                 comp_live_status[lbl] = diag.get("active_holdings_str", "-")
             elif em == "Continuous Inverse-Vol (Moreira & Muir)":
                 comp_live_status[lbl] = f"{float(diag.get('mm_delayed_w_latest', 1.0)) * 100.0:.0f}% Risk-On"
@@ -5251,12 +5294,12 @@ def _color_corr_cell(val: float) -> str:
         return ""
     v = float(np.clip(val, -1.0, 1.0))
     if v >= 0.75:
-        return "background-color: rgba(220, 38, 38, 0.30); color: #450a0a; font-weight: 700;"
+        return "background-color: #991b1b; color: #ffffff; font-weight: 700;"
     if v >= 0.45:
-        return "background-color: rgba(245, 158, 11, 0.22); color: #78350f; font-weight: 600;"
+        return "background-color: #92400e; color: #fef3c7; font-weight: 600;"
     if v <= 0.15:
-        return "background-color: rgba(22, 163, 74, 0.25); color: #052e16; font-weight: 700;"
-    return "background-color: rgba(59, 130, 246, 0.14); font-weight: 500;"
+        return "background-color: #166534; color: #ffffff; font-weight: 700;"
+    return "background-color: #1e40af; color: #eff6ff; font-weight: 500;"
 
 
 def style_corr_matrix(df: pd.DataFrame):

@@ -64,7 +64,7 @@ def _cache_resource_if_runtime(*d_args, **d_kwargs):
     return _decorator
 import yfinance as yf
 
-APP_VERSION = "0.2d"
+APP_VERSION = "0.3"
 CONFIG_FILE = "ladder_config.json"
 SIM_CSV_DIR = "sim_csvs"
 SIM_ARCHIVE_FILE = "sim_csvs.7z"
@@ -73,17 +73,20 @@ CORE_ARCHIVE_TICKERS = ("GLDM", "QQQ", "QUAL", "RSBT", "SPMO", "TQQQ", "UPRO")
 MAX_CLOUD_OPT_COMBOS = 1000
 
 STRATEGY_LAB_GROUPS: Dict[str, List[str]] = {
+    "Neutrino Quant v1.0.6 (T0-T4)": ["nq_t0", "nq_t1", "nq_t2", "nq_t3", "nq_t4"],
     "Volatility Switches": ["mid_ladder", "mid_ladder_adaptive", "lv_ladder", "aggressive_ladder"],
     "Monthly Rotations": ["haa_lab", "haa_light", "factor_real9", "baa_g12", "vaa_g4", "gem_adm"],
     "Trend & Risk-Parity": ["sma_trend", "aaa_mv", "civ_rbe"],
+    "Disc #172 Challengers": ["disc172_full", "disc172_m2_only", "disc172_zero_signal"],
 
 }
 
 CORE_COMPARE_KEYS: Tuple[str, ...] = (
-    "mid_ladder",
-    "mid_ladder_adaptive",
-    "lv_ladder",
-    "aggressive_ladder",
+    "nq_t0",
+    "nq_t1",
+    "nq_t2",
+    "nq_t3",
+    "nq_t4",
     "haa_lab",
     "haa_light",
 )
@@ -108,6 +111,8 @@ META_STATIC_TICKERS: List[str] = [
     "IEF",
     "TLT",
     "PULS",
+    "SGOV",
+    "UBIL.U",
     "BIL",
     "VT",
     "VTI",
@@ -171,6 +176,8 @@ ENGINE_MODES = [
     "Vigilant Asset Allocation (VAA-G4)",
     "Global / Accelerated Dual Momentum (GEM/ADM)",
     "Adaptive Asset Allocation (AAA)",
+    "Discovery #172 Adaptive Switch",
+    "Neutrino Quant v1.0.6",
 ]
 
 HGSA_EQUITY_WEIGHT_MODES = [
@@ -411,6 +418,23 @@ def is_haa_mode(engine_mode: str) -> bool:
 def is_hgsa_mode(engine_mode: str) -> bool:
     return engine_mode == "Adaptive Dual-Sleeve Vol Switch (HGS-A)"
 
+def is_disc172_mode(engine_mode: str) -> bool:
+    return engine_mode == "Discovery #172 Adaptive Switch"
+
+
+def _base_disc172_defaults() -> Dict:
+    from disc172_engine import base_disc172_defaults
+    return base_disc172_defaults()
+
+
+def is_v106_mode(engine_mode: str) -> bool:
+    return engine_mode == "Neutrino Quant v1.0.6"
+
+
+def _base_v106_defaults(tier_key: str = "T2", idle_cash_ticker: str = "SGOV") -> Dict:
+    from v106_engine import base_v106_defaults
+    return base_v106_defaults(tier_key=tier_key, idle_cash_ticker=idle_cash_ticker)
+
 def is_civ_rbe_mode(engine_mode: str) -> bool:
     return engine_mode == "Continuous Inverse-Vol Risk Budgeter (CIV-RBE)"
 
@@ -421,6 +445,7 @@ def get_active_regimes(engine_mode: str) -> List[str]:
         "Binary S4 (Single Vol Gate)",
         "Continuous Inverse-Vol (Moreira & Muir)",
         "Continuous Inverse-Vol Risk Budgeter (CIV-RBE)",
+        "Discovery #172 Adaptive Switch",
         "Trend-Only SMA / Dual-SMA Switch",
     ):
         return ["Calm Bull", "Safe Assets"]
@@ -430,21 +455,22 @@ def get_active_regimes(engine_mode: str) -> List[str]:
 
 
 def get_regime_display_label(regime: str, engine_mode: str) -> str:
+    if is_v106_mode(engine_mode):
+        return {
+            "Calm Bull": "v1.0.6 Active Risk-On",
+            "Volatile Bull": "v1.0.6 Moderated / Split",
+            "Safe Assets": "v1.0.6 Defensive / Cash Sweep",
+        }.get(regime, regime)
+    if is_disc172_mode(engine_mode):
+        return {
+            "Calm Bull": "Disc #172 RISK_ON (70% Off / 30% Def)",
+            "Safe Assets": "Disc #172 SAFE (100% Def / SPAXX)",
+        }.get(regime, regime)
     if is_civ_rbe_mode(engine_mode):
         return {
             "Calm Bull": "CIV-RBE Active Risk-Scaled",
             "Safe Assets": "CIV-RBE Defensive Floor",
         }.get(regime, regime)
-    if is_civ_rbe_mode(engine_mode):
-        c_d = deep_merge_defaults(_base_civ_rbe_defaults(), strat_cfg.get("civ_rbe", {}) or {})
-        def_t = str(c_d.get("defensive_ticker", "PULS")).strip().upper()
-        if def_t:
-            tickers.add(def_t)
-        for row in c_d.get("risk_sleeves", []):
-            t = str(row.get("ticker", "")).strip().upper()
-            if t and float(row.get("prior_weight", 0.0)) > 0:
-                tickers.add(t)
-        return sorted(t for t in tickers if t)
 
     if is_hgsa_mode(engine_mode):
         return {
@@ -795,43 +821,6 @@ def _base_civ_rbe_defaults(
     }
 
 # Quick-load presets: Volatility-Gated Ladders + HGS-Adaptive + HAA / Return-Stacked / Leveraged HAA
-def _base_civ_rbe_defaults(
-    target_vol: float = 12.0,
-    fast_window: int = 10,
-    slow_window: int = 42,
-    fast_multiplier: float = 1.15,
-    vol_floor: float = 4.0,
-    max_gross_leverage: float = 1.50,
-    min_cash_weight_pct: float = 5.0,
-    drift_band_pct: float = 3.0,
-    defensive_ticker: str = "PULS",
-    risk_sleeves=None,
-) -> Dict:
-    return {
-        "target_vol": float(target_vol),
-        "fast_window": max(3, int(fast_window)),
-        "slow_window": max(10, int(slow_window)),
-        "fast_multiplier": float(fast_multiplier),
-        "vol_floor": max(1.0, float(vol_floor)),
-        "max_gross_leverage": float(max_gross_leverage),
-        "min_cash_weight_pct": float(min_cash_weight_pct),
-        "drift_band_pct": float(drift_band_pct),
-        "defensive_ticker": str(defensive_ticker).strip().upper() or "PULS",
-        "risk_sleeves": copy.deepcopy(
-            risk_sleeves
-            if risk_sleeves is not None
-            else [
-                {"ticker": "RSSB", "prior_weight": 35.0},
-                {"ticker": "RSST", "prior_weight": 30.0},
-                {"ticker": "GDE", "prior_weight": 20.0},
-                {"ticker": "KMLM", "prior_weight": 15.0},
-            ]
-        ),
-    }
-
-
-def is_civ_rbe_mode(engine_mode: str) -> bool:
-    return engine_mode == "Continuous Inverse-Vol Risk Budgeter (CIV-RBE)"
 
 
 STRATEGY_PRESETS: Dict[str, Dict] = {
@@ -2106,6 +2095,16 @@ def migrate_legacy_names(cfg: Dict) -> Dict:
             strat["hgsa"] = _base_hgsa_defaults()
         else:
             strat["hgsa"] = deep_merge_defaults(_base_hgsa_defaults(), strat["hgsa"])
+        if "disc172" not in strat or not isinstance(strat["disc172"], dict):
+            strat["disc172"] = _base_disc172_defaults()
+        else:
+            strat["disc172"] = deep_merge_defaults(_base_disc172_defaults(), strat["disc172"])
+        if "v106" not in strat or not isinstance(strat["v106"], dict):
+            strat["v106"] = _base_v106_defaults()
+        else:
+            strat["v106"] = deep_merge_defaults(_base_v106_defaults(), strat["v106"])
+        if is_v106_mode(strat.get("engine_mode", "")) and bt.get("start_date") == "2016-01-01":
+            bt["start_date"] = "2000-01-03"
         if "civ_rbe" not in strat or not isinstance(strat["civ_rbe"], dict):
             strat["civ_rbe"] = _base_civ_rbe_defaults()
         else:
@@ -2139,8 +2138,6 @@ def load_config() -> Dict:
 
 
 def save_config(cfg: Dict) -> Tuple[bool, str]:
-    if is_cloud_mode():
-        return False, "Cloud mode: settings stay in your browser session and are never written to the server."
     if is_cloud_mode():
         return (
             True,
@@ -2778,6 +2775,28 @@ def collect_required_tickers(strat_cfg: Dict) -> List[str]:
             tickers.add("BIL")
         return sorted(t for t in tickers if t)
 
+    if is_v106_mode(engine_mode):
+        from v106_engine import get_v106_required_tickers
+        tickers.update(get_v106_required_tickers(strat_cfg.get("v106")))
+        return sorted(t for t in tickers if t)
+
+    if is_civ_rbe_mode(engine_mode):
+        c_d = deep_merge_defaults(_base_civ_rbe_defaults(), strat_cfg.get("civ_rbe", {}) or {})
+        def_t = str(c_d.get("defensive_ticker", "PULS")).strip().upper()
+        if def_t:
+            tickers.add(def_t)
+        for row in c_d.get("risk_sleeves", []):
+            t = str(row.get("ticker", "")).strip().upper()
+            if t and float(row.get("prior_weight", 0.0)) > 0:
+                tickers.add(t)
+        return sorted(t for t in tickers if t)
+
+    if is_disc172_mode(engine_mode):
+        d = deep_merge_defaults(_base_disc172_defaults(), strat_cfg.get("disc172", {}) or {})
+        tickers.update(str(t).strip().upper() for t in d.get("tickers", []) if str(t).strip())
+        tickers.add("SPY")
+        return sorted(t for t in tickers if t)
+
     if is_hgsa_mode(engine_mode):
         h = deep_merge_defaults(_base_hgsa_defaults(), strat_cfg.get("hgsa", {}) or {})
         for k in ("sleeve1_ticker", "sleeve2_ticker", "sleeve1_signal_ticker", "sleeve2_signal_ticker"):
@@ -2859,6 +2878,7 @@ def _get_yahoo_ticker_cache() -> Dict:
     return {
         "lock": threading.Lock(),
         "data": {},
+        "volume": {},
         "errors": {},
         "ts": {},
     }
@@ -2872,6 +2892,7 @@ def clear_market_data_caches() -> None:
         cache = _get_yahoo_ticker_cache()
         with cache["lock"]:
             cache["data"].clear()
+            cache.setdefault("volume", {}).clear()
             cache["errors"].clear()
             cache["ts"].clear()
     except Exception:
@@ -2914,7 +2935,21 @@ def fetch_yahoo_history(
 
     if missing:
         fetched_series: Dict[str, pd.Series] = {}
+        fetched_volumes: Dict[str, pd.Series] = {}
         fetched_errors: Dict[str, str] = {}
+
+        def _clean_vol_series(v_raw: Optional[pd.Series], t_name: str) -> Optional[pd.Series]:
+            if v_raw is None:
+                return None
+            v_num = pd.to_numeric(v_raw, errors="coerce").dropna()
+            if v_num.empty:
+                return None
+            v_idx = pd.to_datetime(v_num.index).tz_localize(None).normalize()
+            v_arr = np.maximum(v_num.to_numpy(dtype=np.float32), np.float32(0.0))
+            v_clean = pd.Series(v_arr, index=v_idx, name=t_name, dtype=np.float32)
+            v_clean = v_clean[~v_clean.index.duplicated(keep="last")].sort_index()
+            return v_clean
+
         try:
             raw = yf.download(
                 tickers=missing,
@@ -2933,39 +2968,87 @@ def fetch_yahoo_history(
                 lvl1 = set(raw.columns.get_level_values(1))
                 for t in missing:
                     s = None
+                    v_s = None
                     if t in lvl0:
                         sub = raw[t]
                         col = "Close" if "Close" in sub.columns else ("Adj Close" if "Adj Close" in sub.columns else sub.columns[0])
                         s = sub[col].dropna()
+                        if "Volume" in sub.columns:
+                            v_s = sub["Volume"]
                     elif t in lvl1:
                         col_key = "Close" if "Close" in lvl0 else ("Adj Close" if "Adj Close" in lvl0 else list(lvl0)[0])
                         s = raw[col_key][t].dropna()
+                        if "Volume" in lvl0 and t in raw["Volume"].columns:
+                            v_s = raw["Volume"][t]
                     if s is not None and not s.empty:
                         s_idx = pd.to_datetime(s.index).tz_localize(None).normalize()
                         s_clean = pd.Series(s.to_numpy(dtype=np.float32), index=s_idx, name=t, dtype=np.float32)
                         s_clean = s_clean[~s_clean.index.duplicated(keep="last")].sort_index()
                         fetched_series[t] = s_clean
+                        vc = _clean_vol_series(v_s, t)
+                        if vc is not None:
+                            fetched_volumes[t] = vc
                     else:
                         fetched_errors[t] = "Ticker not found or empty series."
             else:
                 col = "Close" if "Close" in raw.columns else ("Adj Close" if "Adj Close" in raw.columns else raw.columns[0])
                 s = raw[col].dropna()
+                v_s = raw["Volume"] if "Volume" in raw.columns else None
                 if not s.empty:
                     s_idx = pd.to_datetime(s.index).tz_localize(None).normalize()
                     s_clean = pd.Series(s.to_numpy(dtype=np.float32), index=s_idx, name=missing[0], dtype=np.float32)
                     s_clean = s_clean[~s_clean.index.duplicated(keep="last")].sort_index()
                     fetched_series[missing[0]] = s_clean
+                    vc = _clean_vol_series(v_s, missing[0])
+                    if vc is not None:
+                        fetched_volumes[missing[0]] = vc
                 else:
                     fetched_errors[missing[0]] = "Empty price series."
         except Exception as exc:
             for t in missing:
                 fetched_errors[t] = f"Yahoo download error: {exc}"
 
+        # Cold-cache retry pass: if a large Yahoo batch silently dropped 1-8 tickers, retry them individually once
+        dropped_batch = [t for t in missing if (t not in fetched_series) and (len(missing) > 1)]
+        if 0 < len(dropped_batch) <= 8:
+            for t_retry in dropped_batch:
+                try:
+                    raw_1 = yf.download(
+                        tickers=t_retry,
+                        period=period,
+                        interval="1d",
+                        auto_adjust=use_total_return,
+                        progress=False,
+                        threads=False,
+                    )
+                    if raw_1 is not None and not raw_1.empty:
+                        if isinstance(raw_1.columns, pd.MultiIndex):
+                            raw_1.columns = raw_1.columns.get_level_values(0)
+                        col_1 = "Close" if "Close" in raw_1.columns else ("Adj Close" if "Adj Close" in raw_1.columns else raw_1.columns[0])
+                        s_1 = raw_1[col_1].dropna()
+                        if not s_1.empty:
+                            s_idx_1 = pd.to_datetime(s_1.index).tz_localize(None).normalize()
+                            s_clean_1 = pd.Series(s_1.to_numpy(dtype=np.float32), index=s_idx_1, name=t_retry, dtype=np.float32)
+                            s_clean_1 = s_clean_1[~s_clean_1.index.duplicated(keep="last")].sort_index()
+                            fetched_series[t_retry] = s_clean_1
+                            fetched_errors.pop(t_retry, None)
+                            if "Volume" in raw_1.columns:
+                                vc_1 = _clean_vol_series(raw_1["Volume"], t_retry)
+                                if vc_1 is not None:
+                                    fetched_volumes[t_retry] = vc_1
+                except Exception:
+                    continue
+
         fetch_done_ts = time.time()
         with cache["lock"]:
+            vol_cache = cache.setdefault("volume", {})
             for t, s_val in fetched_series.items():
                 ck = (t, bool(use_total_return), str(period))
                 cache["data"][ck] = s_val
+                if t in fetched_volumes:
+                    vol_cache[ck] = fetched_volumes[t]
+                else:
+                    vol_cache.pop(ck, None)
                 cache["errors"].pop(ck, None)
                 cache["ts"][ck] = fetch_done_ts
                 series_map[t] = s_val
@@ -2973,6 +3056,7 @@ def fetch_yahoo_history(
                 ck = (t, bool(use_total_return), str(period))
                 cache["errors"][ck] = err_msg
                 cache["data"].pop(ck, None)
+                vol_cache.pop(ck, None)
                 cache["ts"][ck] = fetch_done_ts
                 errors[t] = err_msg
 
@@ -2983,6 +3067,7 @@ def fetch_yahoo_history(
                 for old_ck, _ in oldest[:drop_n]:
                     cache["ts"].pop(old_ck, None)
                     cache["data"].pop(old_ck, None)
+                    vol_cache.pop(old_ck, None)
                     cache["errors"].pop(old_ck, None)
 
     if not series_map:
@@ -3242,7 +3327,9 @@ def fetch_tiingo_history(
         else:
             to_fetch.append(t)
 
-    def _fetch_one(tkr: str) -> Tuple[str, Optional[pd.Series], Optional[str]]:
+    vol_col = "adjVolume" if use_total_return else "volume"
+
+    def _fetch_one(tkr: str) -> Tuple[str, Optional[pd.Series], Optional[pd.Series], Optional[str]]:
         url = (
             f"https://api.tiingo.com/tiingo/daily/{tkr}/prices"
             f"?startDate={start_date}&format=json"
@@ -3255,39 +3342,52 @@ def fetch_tiingo_history(
         try:
             resp = requests.get(url, headers=headers, timeout=20)
             if resp.status_code in (401, 403):
-                return tkr, None, "Tiingo authentication failed (check API key)."
+                return tkr, None, None, "Tiingo authentication failed (check API key)."
             if resp.status_code == 429:
-                return tkr, None, "Tiingo free-tier hourly rate limit reached; wait and retry."
+                return tkr, None, None, "Tiingo free-tier hourly rate limit reached; wait and retry."
             if resp.status_code == 404:
-                return tkr, None, f"Ticker {tkr} not found on Tiingo."
+                return tkr, None, None, f"Ticker {tkr} not found on Tiingo."
             if resp.status_code != 200:
-                return tkr, None, f"Tiingo HTTP {resp.status_code} for {tkr}."
+                return tkr, None, None, f"Tiingo HTTP {resp.status_code} for {tkr}."
             payload = resp.json()
             if not isinstance(payload, list) or not payload:
-                return tkr, None, f"No price history returned by Tiingo for {tkr}."
+                return tkr, None, None, f"No price history returned by Tiingo for {tkr}."
             dates = [row.get("date", "")[:10] for row in payload]
+            dt_idx = pd.to_datetime(dates, errors="coerce")
             vals = [row.get(price_col, row.get("close")) for row in payload]
             s = pd.Series(
                 pd.to_numeric(vals, errors="coerce"),
-                index=pd.to_datetime(dates, errors="coerce"),
+                index=dt_idx,
                 name=tkr,
             ).dropna()
             s = s[s > 0.0].sort_index()
             s = s[~s.index.duplicated(keep="last")]
             if s.empty:
-                return tkr, None, f"Empty numeric series from Tiingo for {tkr}."
-            return tkr, s, None
+                return tkr, None, None, f"Empty numeric series from Tiingo for {tkr}."
+
+            v_vals = [row.get(vol_col, row.get("volume")) for row in payload]
+            v_raw = pd.Series(
+                pd.to_numeric(v_vals, errors="coerce"),
+                index=dt_idx,
+                name=tkr,
+            ).dropna()
+            v_ser = None
+            if not v_raw.empty:
+                v_arr = np.maximum(v_raw.to_numpy(dtype=np.float32), np.float32(0.0))
+                v_ser = pd.Series(v_arr, index=v_raw.index, name=tkr, dtype=np.float32)
+                v_ser = v_ser[~v_ser.index.duplicated(keep="last")].sort_index()
+            return tkr, s, v_ser, None
         except Exception as exc:
-            return tkr, None, f"Tiingo request error for {tkr}: {exc}"
+            return tkr, None, None, f"Tiingo request error for {tkr}: {exc}"
 
     if to_fetch:
         fetched_at = time.time()
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for tkr, ser, err in pool.map(_fetch_one, to_fetch):
+            for tkr, ser, v_ser, err in pool.map(_fetch_one, to_fetch):
                 ckey = (tkr, bool(use_total_return), key_sig)
                 if ser is not None and not ser.empty:
                     series_map[tkr] = ser
-                    cache[ckey] = {"ts": fetched_at, "data": ser}
+                    cache[ckey] = {"ts": fetched_at, "data": ser, "volume": v_ser}
                 else:
                     msg = err or f"Missing Tiingo data for {tkr}."
                     errors[tkr] = msg
@@ -3299,6 +3399,84 @@ def fetch_tiingo_history(
     df_out = pd.DataFrame(series_map).sort_index()
     df_out = df_out[~df_out.index.duplicated(keep="last")]
     return df_out, errors
+
+
+def get_cached_volumes_for_tickers(
+    tickers: List[str],
+    index: Optional[pd.Index] = None,
+    use_total_return: bool = True,
+) -> pd.DataFrame:
+    """
+    Return cached daily share volume (float32) from the active Tiingo session cache
+    or shared Yahoo Finance ticker cache with zero extra network calls.
+    Dates outside real live volume history remain NaN so downstream engines can
+    distinguish synthetic pre-inception backfills from real live market bars.
+    """
+    req = sorted({str(t).strip().upper() for t in tickers if str(t).strip()})
+    if not req:
+        return pd.DataFrame(index=index)
+
+    vol_map: Dict[str, pd.Series] = {}
+
+    # 1. Check active Tiingo session cache first (always used in Cloud Mode, or BYOK local)
+    t_cache = _get_tiingo_session_cache()
+    if isinstance(t_cache, dict) and t_cache:
+        for t in req:
+            best_v = None
+            best_ts = -1.0
+            for ckey, entry in t_cache.items():
+                if not (isinstance(ckey, tuple) and len(ckey) >= 2 and ckey[0] == t):
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                v_cand = entry.get("volume")
+                if not isinstance(v_cand, pd.Series) or v_cand.empty:
+                    continue
+                ts_v = float(entry.get("ts", 0.0))
+                pref = 1.0 if bool(ckey[1]) == bool(use_total_return) else 0.0
+                score = pref * 1e12 + ts_v
+                if score > best_ts:
+                    best_ts = score
+                    best_v = v_cand
+            if best_v is not None:
+                vol_map[t] = best_v
+
+    # 2. Fill remaining tickers from shared Yahoo Finance cache (local mode)
+    if not is_cloud_mode():
+        remaining = [t for t in req if t not in vol_map]
+        if remaining:
+            y_cache = _get_yahoo_ticker_cache()
+            with y_cache["lock"]:
+                y_vols = y_cache.get("volume", {})
+                y_ts = y_cache.get("ts", {})
+                for t in remaining:
+                    pref_ck = (t, bool(use_total_return), "max")
+                    if pref_ck in y_vols and isinstance(y_vols[pref_ck], pd.Series) and not y_vols[pref_ck].empty:
+                        vol_map[t] = y_vols[pref_ck]
+                        continue
+                    best_v = None
+                    best_score = -1.0
+                    for ck, v_cand in y_vols.items():
+                        if not (isinstance(ck, tuple) and len(ck) >= 2 and ck[0] == t):
+                            continue
+                        if not isinstance(v_cand, pd.Series) or v_cand.empty:
+                            continue
+                        pref = 1.0 if bool(ck[1]) == bool(use_total_return) else 0.0
+                        score = pref * 1e12 + float(y_ts.get(ck, 0.0))
+                        if score > best_score:
+                            best_score = score
+                            best_v = v_cand
+                    if best_v is not None:
+                        vol_map[t] = best_v
+
+    if not vol_map:
+        return pd.DataFrame(index=index)
+
+    v_df = pd.DataFrame(vol_map).sort_index()
+    v_df = v_df[~v_df.index.duplicated(keep="last")]
+    if index is not None:
+        v_df = v_df.reindex(index)
+    return v_df
 
 
 def get_merged_prices_for_tickers(
@@ -3377,22 +3555,48 @@ def get_merged_prices_for_tickers(
 
     live_quotes: Dict[str, Dict] = {}
     if finnhub_key:
-        for t in req_tickers:
-            q = fetch_finnhub_quote(t, finnhub_key)
-            if q:
-                live_quotes[t] = q
+        from concurrent.futures import ThreadPoolExecutor
+
+        fh_targets = [t for t in req_tickers if not t.startswith("^")]
+        if len(fh_targets) <= 4:
+            for t in fh_targets:
+                q = fetch_finnhub_quote(t, finnhub_key)
+                if q:
+                    live_quotes[t] = q
+        else:
+            with ThreadPoolExecutor(max_workers=6) as _fh_pool:
+                for t_q, q_res in zip(fh_targets, _fh_pool.map(lambda tk: fetch_finnhub_quote(tk, finnhub_key), fh_targets)):
+                    if q_res:
+                        live_quotes[t_q] = q_res
 
     if include_intraday_preview and live_quotes and not df.empty:
-        today_ts = pd.Timestamp(dt.date.today())
-        if today_ts not in df.index and dt.date.today().weekday() < 5:
+        # Use US Eastern date (America/New_York) so UTC cloud servers never append a phantom next-day bar after 7pm ET
+        try:
+            from zoneinfo import ZoneInfo
+            et_now = dt.datetime.now(ZoneInfo("America/New_York"))
+            et_today = et_now.date()
+        except Exception:
+            et_now = dt.datetime.utcnow() - dt.timedelta(hours=5)
+            et_today = et_now.date()
+        today_ts = pd.Timestamp(et_today)
+        non_idx_cols = [c for c in df.columns if not str(c).startswith("^")]
+        matched_cnt = sum(1 for c in non_idx_cols if c in live_quotes)
+        if (
+            today_ts not in df.index
+            and et_today.weekday() < 5
+            and non_idx_cols
+            and (matched_cnt / float(len(non_idx_cols))) >= 0.75
+        ):
             new_row = df.iloc[-1].copy()
-            updated_any = False
             for t, q in live_quotes.items():
                 if t in new_row.index:
                     new_row[t] = q["price"]
-                    updated_any = True
-            if updated_any:
-                df.loc[today_ts] = new_row
+            df.loc[today_ts] = new_row
+        elif today_ts not in df.index and et_today.weekday() < 5 and non_idx_cols and matched_cnt < len(non_idx_cols):
+            errors["_INTRADAY_SKIPPED"] = (
+                f"Intraday signal bar skipped (Finnhub returned {matched_cnt}/{len(non_idx_cols)} quotes; "
+                "need >=75% coverage to prevent mixed-timestamp signals). Order ticket still uses available live quotes."
+            )
 
     cov_rows = []
     for t in req_tickers:
@@ -3913,3 +4117,132 @@ def summarize_imported_positions(
         "matched_count": len(matched_shares),
         "other_count": len(agg_shares) - len(matched_shares),
     }
+
+
+def _register_disc172_default_strategies() -> None:
+    import copy as _cp
+    base = DEFAULT_CONFIG["strategies"].get("mid_ladder_adaptive")
+    if not isinstance(base, dict):
+        return
+    specs = [
+        (
+            "disc172_full",
+            "Discovery #172 (Full 4-Member Ensemble)",
+            "Neutrino Quant #172 Rebuild (17-ETF Roth Switch | QQQ dSemi >27%/<22.5% | 4-Member Soft-Tilt | 70/30 Month-End Buffer)",
+            "Independent TPL rebuild of Neutrino Quant Discovery #172 (1.00x Roth-compatible long-only). Uses 17 liquid ETFs, QQQ 20d downside-semivol hysteresis (>27% SAFE / <22.5% ON), 4-member cross-sectional z-score ensemble (beta >= 0.85), trend-filtered defensive ballast (beta < 0.45 & 13612U > 0, else SPAXX), and 70/30 month-end buffering.",
+            "full_ensemble",
+            False,
+        ),
+        (
+            "disc172_m2_only",
+            "Discovery #172 (M2-Only 4-Factor Clean)",
+            "Neutrino Quant #172 Member M2 Only (Same-Sign 4-Factor Trend/Vol-Quality | Dedupe Gold Option)",
+            "Simplified 4-factor version of Discovery #172 using only Member M2 (60d Trend ER, 60d Low Vol-of-Vol, 60d TSMOM, 126d Beta-Res Mom) on the exact same QQQ 27%/22.5% hysteresis switch and 70/30 month-end buffered chassis.",
+            "m2_only",
+            False,
+        ),
+        (
+            "disc172_zero_signal",
+            "Discovery #172 (Zero-Signal Chassis Baseline)",
+            "Neutrino Quant #172 Zero-Signal Chassis (Pure InvVol Growth + QQQ 27%/22.5% Switch + Defensive Ballast)",
+            "Zero-alpha ablation baseline for Discovery #172: holds inverse-vol weighted qualifying offensive ETFs (beta >= 0.85) with zero factor tilting on the exact same QQQ 27%/22.5% hysteresis switch, 70/30 month-end buffer, and defensive ballast.",
+            "zero_signal_chassis",
+            False,
+        ),
+    ]
+    for skey, sname, tech, desc, var, dgold in specs:
+        if skey in DEFAULT_CONFIG["strategies"]:
+            continue
+        sc = _cp.deepcopy(base)
+        sc["name"] = sname
+        sc["technical_name"] = tech
+        sc["description"] = desc
+        sc["engine_mode"] = "Discovery #172 Adaptive Switch"
+        sc["signal_ticker"] = "QQQ"
+        sc["secondary_signal_ticker"] = "SPY"
+        sc["disc172"] = _base_disc172_defaults()
+        sc["disc172"]["variant"] = var
+        sc["disc172"]["dedupe_gold"] = dgold
+        sc["backtest"]["start_date"] = "2016-10-20"
+        sc["backtest"]["end_date"] = "2026-12-11"
+        sc["backtest"]["trading_cost_pct"] = 0.05
+        sc["backtest"]["annual_drag_pct"] = 0.0
+        sc["backtest"]["use_crisis_slippage"] = False
+        sc["backtest"]["benchmark_ticker"] = "SPY"
+        DEFAULT_CONFIG["strategies"][skey] = sc
+
+_register_disc172_default_strategies()
+
+
+def _register_v106_default_strategies() -> None:
+    import copy as _cp
+    from v106_engine import V106_MANIFEST_SHA256, base_v106_defaults
+
+    base = DEFAULT_CONFIG["strategies"].get("mid_ladder_adaptive")
+    if not isinstance(base, dict):
+        return
+
+    specs = [
+        (
+            "nq_t0",
+            "T0",
+            "Tier 0, Max Growth Momentum 85/15",
+            f"Neutrino Quant v1.0.6 T0 (85/15 Off/Def | T_S1_MOM | Caps 20/25/75/65/35 | Rule 8 | SHA {V106_MANIFEST_SHA256[:8]})",
+            "High-growth pure-momentum satellite mandate combining 85% offensive S1/S2 sleeves (T_S1_MOM textbook + 4 evolved ensembles) and 15% S3 defensive macro sleeves under an 8-constraint water-fill cap overlay (3x<=20%, 2x<=25%, Lev<=75%, Tech<=65%, Single<=35%) and Rule 8 cadence. Idle cash sweeps to SGOV (or UBIL.U for CA TFSA).",
+            "SPY",
+        ),
+        (
+            "nq_t1",
+            "T1",
+            "Tier 1, High Growth 70/30",
+            f"Neutrino Quant v1.0.6 T1 (70/30 Off/Def | T_S1_RAM | Caps 15/20/50/55/35 | Rule 8 | SHA {V106_MANIFEST_SHA256[:8]})",
+            "Core equity-risk tactical growth tier pairing 70% offensive risk-aware momentum sleeves (S1/S2 50/50 evolved/textbook) with 30% S3 defensive macro sleeves under tighter leverage and sector caps (3x<=15%, 2x<=20%, Lev<=50%, Tech<=55%, Single<=35%). Idle cash sweeps to SGOV (or UBIL.U).",
+            "SPY",
+        ),
+        (
+            "nq_t2",
+            "T2",
+            "Tier 2, Growth 50/50",
+            f"Neutrino Quant v1.0.6 T2 (50/50 Off/Def | T_S1_RAM | Caps 10/15/40/50/30 | Rule 8 | SHA {V106_MANIFEST_SHA256[:8]})",
+            "Balanced 80/20-peer growth core splitting 50% offensive S1/S2 sleeves and 50% S3 defensive macro sleeves with strict pre-trade caps (3x<=10%, 2x<=15%, Lev<=40%, Tech<=50%, Single<=30%) and Rule 8 8% drift banding. Idle cash sweeps to SGOV (or UBIL.U).",
+            "80% SPY, 20% AGG",
+        ),
+        (
+            "nq_t3",
+            "T3",
+            "Tier 3, Moderate 40/60",
+            f"Neutrino Quant v1.0.6 T3 (40/60 Off/Def | T_S3_MIN Vol-Targeted | Caps 8/12/30/40/30 | Rule 8 | SHA {V106_MANIFEST_SHA256[:8]})",
+            "Flagship moderate 60/40-peer core pairing 40% offensive S1/S2 sleeves with 60% volatility-targeted S3 defensive sleeves (E_7031 + T_S3_MIN) under conservative caps (3x<=8%, 2x<=12%, Lev<=30%, Tech<=40%, Single<=30%). Idle cash sweeps to SGOV (or UBIL.U).",
+            "60% SPY, 40% AGG",
+        ),
+        (
+            "nq_t4",
+            "T4",
+            "Tier 4, Conservative All-Weather",
+            f"Neutrino Quant v1.0.6 T4-AllWeather (60% Post-Overlay T3 + 40% 1x IEF/TIP/DBMF/GLDM Ballast | Lev<=18% | SHA {V106_MANIFEST_SHA256[:8]})",
+            "Capital-efficient conservative 40/60-peer tier built as 60% post-overlay Tier 3 plus 40% permanent equal-weight 1x All-Weather ballast (10% each IEF, TIP, DBMF, GLDM) with zero static cash drag (~87% invested, Lev<=18%, Tech<=24%). Any remaining idle cash sweeps to SGOV (or UBIL.U).",
+            "40% SPY, 60% AGG",
+        ),
+    ]
+
+    for skey, t_code, sname, tech, desc, bench in specs:
+        if skey in DEFAULT_CONFIG["strategies"]:
+            continue
+        sc = _cp.deepcopy(base)
+        sc["name"] = sname
+        sc["technical_name"] = tech
+        sc["description"] = desc
+        sc["engine_mode"] = "Neutrino Quant v1.0.6"
+        sc["signal_ticker"] = "QQQ"
+        sc["secondary_signal_ticker"] = "SPY"
+        sc["v106"] = base_v106_defaults(tier_key=t_code, idle_cash_ticker="SGOV")
+        sc["backtest"]["start_date"] = "2000-01-03"
+        sc["backtest"]["end_date"] = dt.date.today().isoformat()
+        sc["backtest"]["trading_cost_pct"] = 0.05
+        sc["backtest"]["annual_drag_pct"] = 0.0
+        sc["backtest"]["use_crisis_slippage"] = False
+        sc["backtest"]["benchmark_ticker"] = bench
+        DEFAULT_CONFIG["strategies"][skey] = sc
+
+
+_register_v106_default_strategies()

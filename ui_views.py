@@ -42,6 +42,8 @@ from config_data import (
     VOL_ESTIMATOR_OPTIONS,
     _base_backtest_defaults,
     _base_civ_rbe_defaults,
+    _base_disc172_defaults,
+    _base_v106_defaults,
     _base_haa_defaults,
     _base_hgsa_defaults,
     _base_signal_defaults,
@@ -56,6 +58,8 @@ from config_data import (
     get_regime_display_label,
     get_strategy_group_name,
     is_civ_rbe_mode,
+    is_disc172_mode,
+    is_v106_mode,
     is_cloud_mode,
     is_haa_mode,
     is_hgsa_mode,
@@ -580,7 +584,7 @@ def build_equity_and_drawdown_chart(
             x=px_x,
             y=px_y,
             name="Strategy Portfolio",
-            line=dict(color="#111827", width=2.5),
+            line=dict(color="#38bdf8", width=2.6),
             hovertemplate="%{x|%Y-%m-%d}<br>Strategy: $%{y:,.2f}<extra></extra>",
         ),
         row=1,
@@ -594,7 +598,7 @@ def build_equity_and_drawdown_chart(
                 x=cx,
                 y=cy,
                 name="Total Contributed",
-                line=dict(color="#6b7280", width=1.5, dash="dot"),
+                line=dict(color="#cbd5e1", width=1.6, dash="dot"),
                 hovertemplate="%{x|%Y-%m-%d}<br>Contributed: $%{y:,.2f}<extra></extra>",
             ),
             row=1,
@@ -608,7 +612,7 @@ def build_equity_and_drawdown_chart(
                 x=bx,
                 y=by,
                 name=bench_col,
-                line=dict(color="#6366f1", width=1.6, dash="dash"),
+                line=dict(color="#f59e0b", width=1.9, dash="dash"),
                 hovertemplate=f"%{{x|%Y-%m-%d}}<br>{bench_col}: $%{{y:,.2f}}<extra></extra>",
             ),
             row=1,
@@ -617,10 +621,10 @@ def build_equity_and_drawdown_chart(
 
     if show_sleeves:
         sleeve_styles = {
-            "Ultra-Calm": ("#059669", 1.2),
-            "Calm Bull": ("#2563eb", 1.2),
-            "Volatile Bull": ("#d97706", 1.2),
-            "Safe Assets": ("#6b7280", 1.2),
+            "Ultra-Calm": ("#34d399", 1.4),
+            "Calm Bull": ("#60a5fa", 1.4),
+            "Volatile Bull": ("#fbbf24", 1.4),
+            "Safe Assets": ("#cbd5e1", 1.4),
         }
         for s_name, (s_color, s_width) in sleeve_styles.items():
             if s_name in eq_df.columns:
@@ -650,8 +654,8 @@ def build_equity_and_drawdown_chart(
             y=dy,
             name="Drawdown (%)",
             fill="tozeroy",
-            fillcolor="rgba(239, 68, 68, 0.22)",
-            line=dict(color="#dc2626", width=1.4),
+            fillcolor="rgba(248, 113, 113, 0.24)",
+            line=dict(color="#f87171", width=1.6),
             hovertemplate="%{x|%Y-%m-%d}<br>Drawdown: %{y:.2f}%<extra></extra>",
             showlegend=False,
         ),
@@ -667,8 +671,8 @@ def build_equity_and_drawdown_chart(
                 y=ry,
                 name="Risk-On Weight (%)",
                 fill="tozeroy",
-                fillcolor="rgba(37, 99, 235, 0.18)",
-                line=dict(color="#1d4ed8", width=1.6),
+                fillcolor="rgba(56, 189, 248, 0.22)",
+                line=dict(color="#38bdf8", width=1.8),
                 hovertemplate="%{x|%Y-%m-%d}<br>Risk-On Weight: %{y:.1f}%<extra></extra>",
                 showlegend=False,
             ),
@@ -736,7 +740,7 @@ def build_haa_signal_chart(
             x=x_dates,
             y=recent["price"].astype(float).tolist(),
             name=canary_ticker,
-            line=dict(color="#111827", width=2.1),
+            line=dict(color="#38bdf8", width=2.3),
         ),
         row=1, col=1,
     )
@@ -881,7 +885,7 @@ def build_signal_history_chart(
         fig.add_trace(go.Scatter(x=x_dates, y=recent["sma_slow"].astype(float).tolist(), name=f"{slow_d}d SMA", line=dict(color="#2563eb", width=1.8, dash="dash")), row=1, col=1)
         if sma_mode.startswith("Dual SMA"):
             fig.add_trace(go.Scatter(x=x_dates, y=recent["sma_fast"].astype(float).tolist(), name=f"{fast_d}d Fast SMA", line=dict(color="#059669", width=1.8)), row=1, col=1)
-        fig.add_trace(go.Scatter(x=x_dates, y=recent["price"].astype(float).tolist(), name=basis_label, line=dict(color="#111827", width=2.2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=x_dates, y=recent["price"].astype(float).tolist(), name=basis_label, line=dict(color="#38bdf8", width=2.3)), row=1, col=1)
 
         lhs_s = recent["sma_fast"] if sma_mode.startswith("Dual SMA") else recent["price"]
         spread_pct = ((lhs_s / recent["sma_slow"].replace(0.0, np.nan)) - 1.0) * 100.0
@@ -910,7 +914,7 @@ def build_signal_history_chart(
             fig.add_trace(go.Scatter(x=x_dates, y=(recent["ema"] * (1.0 - tol)).astype(float).tolist(), fill="tonexty", fillcolor="rgba(59, 130, 246, 0.14)", line=dict(width=0), name="EMA Hysteresis Band", hoverinfo="skip"), row=1, col=1)
             fig.add_trace(go.Scatter(x=x_dates, y=recent["ema"].astype(float).tolist(), name=f"{int(sig_cfg['s1_ema_days'])}d EMA", line=dict(color="#2563eb", width=1.6, dash="dash")), row=1, col=1)
 
-        fig.add_trace(go.Scatter(x=x_dates, y=recent["price"].astype(float).tolist(), name=basis_label, line=dict(color="#111827", width=2.2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=x_dates, y=recent["price"].astype(float).tolist(), name=basis_label, line=dict(color="#38bdf8", width=2.3)), row=1, col=1)
         if is_hgsa:
             s1_lbl = hgsa_cfg.get("sleeve1_signal_ticker", "QQQ")
             s2_lbl = hgsa_cfg.get("sleeve2_signal_ticker", "SPY")
@@ -1073,7 +1077,7 @@ Common aliases are resolved automatically so you can type natural names: `S&P 50
     tabs_guide = pd.DataFrame(
         [
             {"Tab": "1. Instructions", "Purpose": "Setup guide, Finnhub API key registration steps, benchmark syntax, and workflow tips."},
-            {"Tab": "2. Strategy Lab", "Purpose": "Unified workspace housing all 12 strategies via a grouped selector: Volatility Switches (High Growth, High Growth Switch Adaptive HGS-A, Balanced Growth & Safety, Aggressive Tech), Monthly Rotations (HAA, Light Monthly Rotation, FactorReal9, BAA-G12, VAA-G4, GEM/ADM), and Trend & Risk-Parity (200-Day SMA Trend Switch, Adaptive Asset Allocation)."},
+            {"Tab": "2. Strategy Lab", "Purpose": "Unified workspace housing all strategies via a grouped selector: Neutrino Quant v1.0.6 (Tiers 0 through 4), Volatility Switches (High Growth, High Growth Switch Adaptive HGS-A, Balanced Growth & Safety, Aggressive Tech), Monthly Rotations (HAA, Light Monthly Rotation, FactorReal9, BAA-G12, VAA-G4, GEM/ADM), Trend & Risk-Parity (200-Day SMA Trend Switch, Adaptive Asset Allocation, CIV-RBE), and Disc #172 Challengers."},
             {"Tab": "3. Meta-Portfolio Blender", "Purpose": "Combine custom weights across any strategies and static ETF sleeves (with realistic Quarterly/Monthly/Drift rebalancing), inspect All-Days vs. Stress-Days correlation matrices, and generate a single netted brokerage order ticket."},
             {"Tab": "4. Compare All Strategies", "Purpose": "Normalized $10,000 side-by-side comparison on the exact overlapping daily window (defaults to the 5 core strategies with optional opt-in for experimentation models and extra HAA overlays)."},
             {"Tab": "5. Methodology & Audit", "Purpose": "Open documentation of all proxy backfills, signal formulas, cited academic papers, and a live underlying data audit viewer with CSV exports."},
@@ -1158,6 +1162,26 @@ SIMPLE_ETF_DESCRIPTIONS: Dict[str, str] = {
     "URE": "2x Leveraged US Real Estate (High Risk - Moves 2x Daily)",
     "UST": "2x Leveraged US Treasury Bonds (Moderate-High Risk)",
     "UBT": "2x Leveraged Long-Term US Treasury Bonds (High Risk)",
+    "CURE": "3x Leveraged US Healthcare Stocks (High Risk - Moves 3x Daily)",
+    "EDC": "3x Leveraged Emerging Market Stocks (High Risk - Moves 3x Daily)",
+    "ERX": "2x Leveraged US Energy Stocks (High Risk - Moves 2x Daily)",
+    "FAS": "3x Leveraged US Financial Stocks (High Risk - Moves 3x Daily)",
+    "SOXL": "3x Leveraged Semiconductor Stocks (High Risk - Moves 3x Daily)",
+    "TECL": "3x Leveraged US Tech Stocks (High Risk - Moves 3x Daily)",
+    "TMF": "3x Leveraged Long-Term US Treasury Bonds (High Risk - Moves 3x Daily)",
+    "TNA": "3x Leveraged US Small-Cap Stocks (High Risk - Moves 3x Daily)",
+    "UDOW": "3x Leveraged Dow Jones Industrial Stocks (High Risk - Moves 3x Daily)",
+    "ROM": "2x Leveraged US Tech Stocks (High Risk - Moves 2x Daily)",
+    "AGQ": "2x Leveraged Silver (High Risk - Moves 2x Daily)",
+    "UGL": "2x Leveraged Gold (High Risk - Moves 2x Daily)",
+    "CPER": "Copper Futures Commodity Fund (No Leverage)",
+    "DBA": "Agriculture Commodities Fund (No Leverage)",
+    "DBO": "Crude Oil Futures Commodity Fund (No Leverage)",
+    "SLV": "Physical Silver Bullion (No Leverage)",
+    "SMH": "Semiconductor Stocks (No Leverage)",
+    "XLK": "US Technology Sector Stocks (No Leverage)",
+    "UUP": "US Dollar Index Bullish Fund (Currency Defense)",
+    "UBIL.U": "Canadian-Listed US T-Bill ETF in USD (Idle Cash Sweep for CA TFSA)",
     "EDV": "Extended Duration US Treasury Bonds (Zero-Coupon STRIPS, ~1.5x TLT Sensitivity)",
     "SPMO": "Top-Trending Large US Stocks (No Leverage)",
     "QUAL": "High-Quality Large US Stocks (No Leverage)",
@@ -1202,82 +1226,167 @@ SIMPLE_ETF_DESCRIPTIONS: Dict[str, str] = {
     "VT": "Total World Stock Market (No Leverage)",
 }
 
-# Ordered sequentially from lowest risk to highest risk in Simplified Mode.
-# Aggressive Tech Growth Switch (100% 3x Tech) is intentionally reserved for Expert Mode.
+# Simplified Mode strategy order: Neutrino Quant v1.0.6 Tiers T0-T4 first,
+# followed by Light Monthly Rotation and Monthly Asset Rotation at the bottom.
 SIMPLE_BLEND_KEY = "adaptive_blend_60_40"
-SIMPLE_STRATEGY_ORDER = ["haa_light", "haa_lab", "lv_ladder", "mid_ladder", SIMPLE_BLEND_KEY]
+SIMPLE_STRATEGY_ORDER = [
+    "nq_t0",
+    "nq_t1",
+    "nq_t2",
+    "nq_t3",
+    "nq_t4",
+    "haa_light",
+    "haa_lab",
+]
 
 SIMPLE_STRATEGY_META: Dict[str, Dict[str, str]] = {
+    "nq_t0": {
+        "simple_name": "Tier 0, Max Growth Momentum 85/15",
+        "dropdown": "Tier 0, Max Growth Momentum 85/15 (High Risk, 15+ Years)",
+        "risk_tier": "Tier 0 (Max Growth)",
+        "horizon": "15+ years",
+        "typical_dip": "30% to 40%",
+        "uses_leverage": "Yes (Up to 75% 2x/3x Cap)",
+        "best_for": "Maximum long-term growth satellite, steepest swings (15+ yrs)",
+        "summary": (
+            "Tier 0, Max Growth Momentum 85/15 (15+ Years): Dedicated high-growth pure-momentum satellite "
+            "pairing 85% offensive multi-sleeve rotation with 15% defensive macro sleeves under strict pre-trade "
+            "caps (single 3x <= 20%, single 2x <= 25%, combined leveraged <= 75%, tech <= 65%). Idle cash sweeps "
+            "automatically to SGOV (US Roth/IRA) or UBIL.U (Canadian TFSA)."
+        ),
+    },
+    "nq_t1": {
+        "simple_name": "Tier 1, High Growth 70/30",
+        "dropdown": "Tier 1, High Growth 70/30 (Moderate-High Risk, 10+ Years)",
+        "risk_tier": "Tier 1 (High Growth)",
+        "horizon": "10+ years",
+        "typical_dip": "20% to 30%",
+        "uses_leverage": "Yes (Up to 50% 2x/3x Cap)",
+        "best_for": "Core equity-risk tactical growth with 50% leverage ceiling (10+ yrs)",
+        "summary": (
+            "Tier 1, High Growth 70/30 (10+ Years): Core equity-risk tactical growth tier blending 70% offensive "
+            "risk-aware momentum sleeves with 30% defensive macro sleeves and tighter risk caps (single 3x <= 15%, "
+            "single 2x <= 20%, combined leveraged <= 50%, tech <= 55%). Idle cash sweeps to SGOV or UBIL.U."
+        ),
+    },
+    "nq_t2": {
+        "simple_name": "Tier 2, Growth 50/50",
+        "dropdown": "Tier 2, Growth 50/50 (Balanced Growth, 7+ Years)",
+        "risk_tier": "Tier 2 (Growth)",
+        "horizon": "7+ years",
+        "typical_dip": "15% to 22%",
+        "uses_leverage": "Yes (Up to 40% 2x/3x Cap)",
+        "best_for": "Balanced 80/20-peer growth with moderate drawdowns (7+ yrs)",
+        "summary": (
+            "Tier 2, Growth 50/50 (7+ Years): Balanced growth core splitting 50% offensive sleeves and 50% defensive "
+            "macro sleeves with hard risk caps (single 3x <= 10%, single 2x <= 15%, combined leveraged <= 40%, "
+            "single asset <= 30%). Idle cash sweeps to SGOV or UBIL.U."
+        ),
+    },
+    "nq_t3": {
+        "simple_name": "Tier 3, Moderate 40/60",
+        "dropdown": "Tier 3, Moderate 40/60 (Moderate Risk, 5+ Years)",
+        "risk_tier": "Tier 3 (Moderate)",
+        "horizon": "5+ years",
+        "typical_dip": "10% to 16%",
+        "uses_leverage": "Limited (Up to 30% 2x/3x Cap)",
+        "best_for": "Flagship moderate 60/40-peer core with smoother ride (5+ yrs)",
+        "summary": (
+            "Tier 3, Moderate 40/60 (5+ Years): Flagship moderate core pairing 40% offensive sleeves with 60% "
+            "volatility-targeted defensive sleeves under conservative caps (single 3x <= 8%, single 2x <= 12%, "
+            "combined leveraged <= 30%, tech <= 40%). Idle cash sweeps to SGOV or UBIL.U."
+        ),
+    },
+    "nq_t4": {
+        "simple_name": "Tier 4, Conservative All-Weather",
+        "dropdown": "Tier 4, Conservative All-Weather (Low-Moderate Risk, 3 to 5+ Years)",
+        "risk_tier": "Tier 4 (Conservative)",
+        "horizon": "3 to 5+ years",
+        "typical_dip": "8% to 12%",
+        "uses_leverage": "Minimal (Up to 18% Cap)",
+        "best_for": "Capital-efficient conservative All-Weather ballast (3-5+ yrs)",
+        "summary": (
+            "Tier 4, Conservative All-Weather (3 to 5+ Years): Built as 60% Tier 3 plus 40% permanent equal-weight "
+            "1x All-Weather ballast (10% each IEF, TIP, DBMF, GLDM) for high capital efficiency (~87% invested, "
+            "combined leveraged <= 18%, single 3x <= 5%). Any remaining idle cash sweeps to SGOV or UBIL.U."
+        ),
+    },
     "haa_light": {
         "simple_name": "Light Monthly Rotation",
-        "dropdown": "Light Risk (2 to 4+ Years) - Light Monthly Rotation",
+        "dropdown": "Light Monthly Rotation (Light Risk, 2 to 4+ Years)",
         "risk_tier": "Light Risk",
         "horizon": "Flexible 2 to 4+ years",
         "typical_dip": "5% to 10%",
         "uses_leverage": "No",
-        "best_for": "Smallest dips, slowest long-term growth (2-4+ yrs)",
+        "best_for": "Smallest dips, slowest long-term growth, zero leverage (2-4+ yrs)",
         "summary": (
-            "Light Risk (Flexible 2 to 4+ Years): Best for money you may need in a few years where "
-            "protecting your balance comes first. Keeps half your money parked in ultra-short investment-grade bonds (PULS) "
-            "at all times and rotates the other half once a month into rising funds or safer bonds. "
-            "Expect smaller temporary drops of about 5% to 10%. (Money needed for a fixed bill under 2 years belongs in plain cash.)"
+            "Light Monthly Rotation (Flexible 2 to 4+ Years): Keeps half your money parked in ultra-short "
+            "investment-grade bonds (PULS) at all times and rotates the other half once a month into rising funds "
+            "or safer bonds. Expect smaller temporary drops of about 5% to 10%."
         ),
     },
     "haa_lab": {
         "simple_name": "Monthly Asset Rotation",
-        "dropdown": "Moderate Risk (5+ Years) - Monthly Asset Rotation",
+        "dropdown": "Monthly Asset Rotation (Moderate Risk, 5+ Years)",
         "risk_tier": "Moderate Risk",
         "horizon": "5+ years",
         "typical_dip": "10% to 20%",
         "uses_leverage": "No",
-        "best_for": "Medium-term growth with gentler drops, no leverage (5+ yrs)",
+        "best_for": "Simple once-a-month global rotation, zero leverage (5+ yrs)",
         "summary": (
-            "Moderate Risk (5+ Years): Best for medium-term money you can leave untouched for at least 5 years. "
-            "Uses no leverage and checks once a month to hold the strongest rising stock, bond, or commodity funds, "
-            "or move to safe Treasury bonds and cash when markets weaken. Expect occasional temporary drops of about 10% to 20%."
+            "Monthly Asset Rotation (5+ Years): Uses no leverage and checks once a month to hold the strongest "
+            "rising stock, bond, or commodity funds, or move to safe Treasury bonds and cash when inflation-protected "
+            "bonds weaken. Expect occasional temporary drops of about 10% to 20%."
         ),
     },
-    "lv_ladder": {
-        "simple_name": "Balanced Growth & Safety Switch",
-        "dropdown": "Moderate-High Risk (10+ Years) - Balanced Growth & Safety Switch",
-        "risk_tier": "Moderate-High Risk",
-        "horizon": "10+ years",
-        "typical_dip": "25% to 35%",
-        "uses_leverage": "Yes (Blended)",
-        "best_for": "Strong retirement growth with blended protection (10+ yrs)",
-        "summary": (
-            "Moderate-High Risk (10+ Years): Best for long-term retirement money. Blends regular US stock funds "
-            "with 3x leveraged stock funds, gold, and bonds when markets are calm, and switches into bonds and gold "
-            "when market stress spikes. Expect temporary drops of about 25% to 35%."
-        ),
+}
+
+# Audited Neutrino Quant v1.0.6 post-haircut & operational guardrail reference (v106_summary_metrics.csv, M=10,240)
+V106_POST_HAIRCUT_META: Dict[str, Dict[str, object]] = {
+    "T0": {
+        "bt_27y_cagr": 23.2,
+        "sd40_27y_cagr": 21.1,
+        "emp_5020_cagr": 12.8,
+        "cons_hl_cagr": 9.2,
+        "stress_dd_135x": -46.6,
+        "ann_to": 11.4,
+        "role": "Satellite Only (Cap at 5%-10% of liquid portfolio)",
     },
-    "mid_ladder": {
-        "simple_name": "High Growth Switch",
-        "dropdown": "High Risk (15+ Years) - High Growth Switch",
-        "risk_tier": "High Risk",
-        "horizon": "15+ years",
-        "typical_dip": "35% to 50%",
-        "uses_leverage": "Yes (3x Leveraged)",
-        "best_for": "Biggest growth potential, steepest drops (15+ yrs)",
-        "summary": (
-            "High Risk (15+ Years): Best for patient long-term money you will not touch for 15+ years. "
-            "Holds 3x leveraged US stock funds (which move 3x as much as the market each day) alongside gold and "
-            "bonds when markets are calm, and switches to bonds and gold during storms. Expect sharp temporary drops of about 35% to 50%."
-        ),
+    "T1": {
+        "bt_27y_cagr": 17.9,
+        "sd40_27y_cagr": 16.5,
+        "emp_5020_cagr": 10.8,
+        "cons_hl_cagr": 7.4,
+        "stress_dd_135x": -32.7,
+        "ann_to": 10.4,
+        "role": "Aggressive Equity-Risk Growth Core",
     },
-    SIMPLE_BLEND_KEY: {
-        "simple_name": "Adaptive Growth & Rotation Blend",
-        "dropdown": "Flagship Dual-Engine (10+ Years) - Adaptive Growth & Rotation Blend (60/40)",
-        "risk_tier": "Moderate-High (Dual Engine)",
-        "horizon": "10+ years",
-        "typical_dip": "20% to 30%",
-        "uses_leverage": "Yes (2x/3x Blended)",
-        "best_for": "Flagship 60/40 blend of HGS-A and FR9 2.0x (10+ yrs)",
-        "summary": (
-            "Flagship Dual-Engine (10+ Years): Combines 60% High Growth Switch Adaptive (daily US equity stress gate) "
-            "with 40% FactorReal9 2.0x (monthly multi-asset rotation with Minimum Variance sizing), rebalanced at month-end "
-            "when sleeve drift reaches 5%. Built for tax-sheltered retirement accounts; expect temporary drops of about 20% to 30%."
-        ),
+    "T2": {
+        "bt_27y_cagr": 14.8,
+        "sd40_27y_cagr": 13.8,
+        "emp_5020_cagr": 9.3,
+        "cons_hl_cagr": 6.1,
+        "stress_dd_135x": -24.6,
+        "ann_to": 9.1,
+        "role": "Balanced 80/20-Peer Growth Core",
+    },
+    "T3": {
+        "bt_27y_cagr": 12.3,
+        "sd40_27y_cagr": 11.5,
+        "emp_5020_cagr": 8.2,
+        "cons_hl_cagr": 5.8,
+        "stress_dd_135x": -18.9,
+        "ann_to": 7.9,
+        "role": "Moderate 60/40-Peer Core",
+    },
+    "T4": {
+        "bt_27y_cagr": 9.3,
+        "sd40_27y_cagr": 8.8,
+        "emp_5020_cagr": 6.9,
+        "cons_hl_cagr": 5.1,
+        "stress_dd_135x": -13.5,
+        "ann_to": 4.7,
+        "role": "Conservative 40/60-Peer All-Weather Core",
     },
 }
 
@@ -1304,6 +1413,36 @@ def _build_simple_mode_and_why(strat_cfg: Dict, diag: Dict) -> Tuple[str, str, O
     """
     engine_mode = strat_cfg.get("engine_mode", ENGINE_MODES[0])
     sig_cfg = strat_cfg.get("signals", {})
+
+    if is_v106_mode(engine_mode):
+        tk = diag.get("v106_tier_key", "T2")
+        inv_pct = float(diag.get("v106_invested_pct", 100.0))
+        idle_pct = float(diag.get("v106_idle_pct", 0.0))
+        idle_tkr = str(diag.get("v106_idle_cash_ticker", "SGOV"))
+        lev_pct = float(diag.get("v106_lev_pct", 0.0))
+        eff_lev = float(diag.get("v106_eff_lev", 1.0))
+        vol_now = float(diag.get("latest_vol_s4", np.nan))
+        last_reb_str = diag["v106_last_rebal_date"].strftime("%Y-%m-%d") if "v106_last_rebal_date" in diag else "-"
+        if inv_pct < 55.0:
+            mode_lbl = f"Defensive Posture ({inv_pct:.0f}% Invested / {idle_pct:.0f}% {idle_tkr})"
+        elif lev_pct >= 25.0:
+            mode_lbl = f"Active Growth Posture ({inv_pct:.0f}% Invested, {eff_lev:.2f}x Gross)"
+        else:
+            mode_lbl = f"Balanced / Cautious Posture ({inv_pct:.0f}% Invested / {idle_pct:.0f}% {idle_tkr})"
+        n_inv = int(diag.get("v106_active_tickers_count", 0))
+        n_tot = int(diag.get("v106_total_rows_count", n_inv))
+        cash_phrase = (
+            f"with {idle_pct:.1f}% parked in {idle_tkr} ({n_tot} holdings total)"
+            if idle_pct >= 0.25
+            else f"with 0.0% idle cash ({n_tot} holdings total)"
+        )
+        why = (
+            f"Neutrino Quant v1.0.6 {tk} combines 11 tactical sleeves under an 8-constraint risk cap overlay "
+            f"(last Rule 8 rebalance: {last_reb_str}). Right now {inv_pct:.1f}% is invested across "
+            f"{n_inv} active ETFs (leveraged weight {lev_pct:.1f}%, effective exposure {eff_lev:.2f}x) "
+            f"{cash_phrase}. QQQ 20d downside stress: {vol_now:.1f}%."
+        )
+        return mode_lbl, why, vol_now, 27.0
 
     if is_haa_mode(engine_mode):
         me_str = diag["last_month_end_date"].strftime("%Y-%m-%d")
@@ -1551,7 +1690,11 @@ def _run_simple_comparison_core(
             if sk not in cfg_strategies:
                 continue
             sc = cfg_strategies[sk]
-            req_tickers.update(collect_required_tickers(sc))
+            sc_for_req = sc
+            if is_v106_mode(sc.get("engine_mode", "")):
+                sc_for_req = dict(sc)
+                sc_for_req["backtest"] = dict(sc.get("backtest", {}), benchmark_ticker="SPY")
+            req_tickers.update(collect_required_tickers(sc_for_req))
             if not bool(sc.get("use_total_return", True)):
                 use_tr = False
 
@@ -1600,6 +1743,8 @@ def _run_simple_comparison_core(
         sc["backtest"]["starting_value"] = 10000.0
         sc["backtest"]["recurring_cashflow"] = 0.0
         sc["backtest"]["one_time_cashflows"] = []
+        if is_v106_mode(sc.get("engine_mode", "")):
+            sc["backtest"]["benchmark_ticker"] = "SPY"
         res = run_backtest(cmp_prices_df, sc, include_sleeves=False)
         if not res.get("error"):
             eq_df = res.get("equity_df")
@@ -1743,6 +1888,7 @@ def _compute_simple_comparison_strip(
             "use_total_return": cfg["strategies"][k].get("use_total_return", True),
             "signals": cfg["strategies"][k].get("signals"),
             "haa": cfg["strategies"][k].get("haa"),
+            "v106": cfg["strategies"][k].get("v106"),
             "allocations": cfg["strategies"][k].get("allocations"),
             "backtest": {
                 bk: bv
@@ -1755,7 +1901,7 @@ def _compute_simple_comparison_strip(
     strats_json = json.dumps(strats_subset, sort_keys=True, default=str)
     tg_key_sig = hashlib.sha256(str(cfg.get("tiingo_api_key", "")).strip().encode("utf-8")).hexdigest()[:8]
     fingerprint = hashlib.sha256(
-        f"simple_strip_v5|{merge_mode}|{','.join(available_keys)}|{tg_key_sig}|{strats_json}".encode("utf-8")
+        f"simple_strip_v7|{merge_mode}|{','.join(available_keys)}|{tg_key_sig}|{strats_json}".encode("utf-8")
     ).hexdigest()
 
     from config_data import is_cloud_mode as _is_cloud_mode
@@ -1808,7 +1954,7 @@ def _style_simple_comparison_strip(strip_df: pd.DataFrame, selected_key: str):
     def _row_style(row):
         k = keys_col[row.name]
         if k == selected_key:
-            return ["background-color: rgba(59, 130, 246, 0.16); font-weight: 700;"] * len(row)
+            return ["background-color: rgba(56, 189, 248, 0.24); font-weight: 700;"] * len(row)
         if k == "__spy_bench__":
             return ["background-color: rgba(128, 128, 128, 0.10); font-style: italic;"] * len(row)
         return [""] * len(row)
@@ -2138,7 +2284,9 @@ def render_simple_dashboard(
         "simple_selected_strat" not in st.session_state
         or st.session_state["simple_selected_strat"] not in available_keys
     ):
-        st.session_state["simple_selected_strat"] = available_keys[0]
+        st.session_state["simple_selected_strat"] = (
+            "nq_t2" if "nq_t2" in available_keys else available_keys[0]
+        )
 
     def _simple_strat_label(k: str) -> str:
         if k in SIMPLE_STRATEGY_META:
@@ -2184,11 +2332,60 @@ def render_simple_dashboard(
     else:
         st.caption(strat_cfg.get("description", ""))
 
-    # Apples-to-apples Simple Mode Comparison Strip across all tiers + S&P 500 on the same shared window
+    if (not is_blend_sel) and is_v106_mode(strat_cfg.get("engine_mode", "")):
+        v106_d = strat_cfg.setdefault("v106", _base_v106_defaults())
+        ic_opts = ["SGOV", "UBIL.U"]
+        cur_ic = str(v106_d.get("idle_cash_ticker", "SGOV")).strip().upper()
+        if cur_ic not in ic_opts:
+            cur_ic = "SGOV"
+        ic_c1, ic_c2 = st.columns([1.4, 2.2])
+        with ic_c1:
+            chosen_ic = st.radio(
+                "Idle Cash Sweep ETF",
+                options=ic_opts,
+                index=ic_opts.index(cur_ic),
+                horizontal=True,
+                format_func=lambda t: "SGOV (US Roth / IRA)" if t == "SGOV" else "UBIL.U (CA TFSA USD)",
+                key=f"simple_v106_idle_{sel_key}",
+                help="Per Neutrino Quant v1.0.6 manifest: US accounts sweep uninvested cash to SGOV; Canadian TFSA accounts sweep to UBIL.U.",
+            )
+            v106_d["idle_cash_ticker"] = chosen_ic
+            for tk_sync in ("nq_t0", "nq_t1", "nq_t2", "nq_t3", "nq_t4"):
+                if tk_sync in cfg["strategies"] and isinstance(cfg["strategies"][tk_sync].get("v106"), dict):
+                    cfg["strategies"][tk_sync]["v106"]["idle_cash_ticker"] = chosen_ic
+        with ic_c2:
+            st.caption(
+                "Recommended execution window: 3:45-3:58 PM ET using staged midpoint limit orders "
+                "(especially on 2x/3x and leveraged-commodity legs)."
+            )
+
+    # Default Simplified Mode comparison strip to Neutrino Quant v1.0.6 T0-T4 (full 2000-2026 window,
+    # keeping cold-cloud Tiingo fetches at 42 tickers well below the 50/hr Starter limit).
+    # HAA / Light HAA remain selectable in the dropdown and opt-in for side-by-side comparison.
+    has_haa_in_simple = any(k in ("haa_light", "haa_lab") for k in available_keys)
+    sel_is_haa_simple = sel_key in ("haa_light", "haa_lab")
+    include_haa_strip = sel_is_haa_simple
+    if has_haa_in_simple and not sel_is_haa_simple:
+        include_haa_strip = st.checkbox(
+            "Include Monthly Rotation (Light HAA & HAA) in comparison table (shortens shared window & uses 3 extra API tickers)",
+            value=False,
+            key="simple_include_haa_in_strip",
+            help="Unchecked by default so T0-T4 display their full 2000-2026 window and cold-cloud Tiingo sessions stay further below the 50/hr free ceiling.",
+        )
+
+    strip_keys = (
+        list(available_keys)
+        if include_haa_strip
+        else [k for k in available_keys if k not in ("haa_light", "haa_lab")]
+    )
+    if not strip_keys:
+        strip_keys = list(available_keys)
+
+    # Apples-to-apples Simple Mode Comparison Strip across active tiers + S&P 500 on the same shared window
     with st.spinner("Loading side-by-side strategy comparison..."):
         strip_df, strip_window = _compute_simple_comparison_strip(
             cfg=cfg,
-            available_keys=available_keys,
+            available_keys=strip_keys,
             csv_overrides=csv_overrides,
             acct_val=acct_val,
         )
@@ -2197,7 +2394,7 @@ def render_simple_dashboard(
         w_start, w_end = strip_window
         span_yrs = (w_end - w_start).days / 365.25
         st.markdown(
-            f"#### Compare All Risk Levels Side by Side ({w_start.strftime('%b %Y')} to {w_end.strftime('%b %Y')}, {span_yrs:.1f} Years)"
+            f"#### Hypothetical Simulated Backtest Comparison ({w_start.strftime('%b %Y')} to {w_end.strftime('%b %Y')}, {span_yrs:.1f} Years)"
         )
         st.dataframe(
             _style_simple_comparison_strip(strip_df, sel_key),
@@ -2205,10 +2402,27 @@ def render_simple_dashboard(
             hide_index=True,
         )
         st.caption(
-            f"All rows cover the exact same {span_yrs:.1f}-year window after estimated fees and trading costs. "
-            f"Compare $10k Grew To and Worst Drop (shown in % and dollars on your ${acct_val:,.0f} balance) side by side, "
-            "then check vs. S&P 500, Yearly Growth, and Best For. Switch to Expert Mode for deeper stats (rolling windows, "
-            "volatility, Sharpe, Ulcer Index, and UPI). Past simulated results do not guarantee future returns."
+            f"**Hypothetical Simulated Backtest Notice:** All rows cover the exact same {span_yrs:.1f}-year simulated window "
+            "(2000-2015 uses audited pre-live proxies; 2016-present uses live ETF daily closes; never mixed with live trading). "
+            "Neutrino Quant v1.0.6 tiers reflect 5 bps base one-way slippage (audited up to SD-40 bps on 3x/panic days) and an "
+            "evolutionary search budget of M = 10,240 candidates. Historical CAGR is NOT a forward return forecast; see the "
+            "post-haircut expectation below. For educational and informational purposes only, not personalized investment advice."
+        )
+
+    if (not is_blend_sel) and is_v106_mode(strat_cfg.get("engine_mode", "")):
+        tk_g = strat_cfg.get("v106", {}).get("tier_key", "T2")
+        ph_g = V106_POST_HAIRCUT_META.get(tk_g, {})
+        to_str = f"{ph_g.get('ann_to', 9.0):.1f}x/yr" if ph_g else "4.7x-11.4x/yr"
+        t0_extra = (
+            " **T0 Satellite Cap:** Keep T0 capped at **5% to 10%** of your liquid portfolio; do not use T0 as a 100% core retirement allocation."
+            if tk_g == "T0"
+            else " **Tier 0 Cap Note:** If you also inspect T0, keep T0 capped at **5% to 10%** as a satellite sleeve (T2-T4 are core tiers)."
+        )
+        st.warning(
+            "**Hard Operational Guardrails (Neutrino Quant v1.0.6):** "
+            f"1) **Tax-sheltered accounts only (IRA / Roth IRA / TFSA):** {tk_g} averages ~{to_str} annual turnover (~19-22 trade days/yr; T0-T4 range 4.7x-11.4x), creating severe short-term tax drag in taxable accounts. "
+            f"2){t0_extra} "
+            "3) **Limit orders only on leveraged ETFs:** Use staged midpoint limit orders between 3:45 PM and 3:58 PM ET on all 13 leveraged/3x ETFs (`TQQQ`, `UPRO`, `SOXL`, `TECL`, `FAS`, `TNA`, `UDOW`, `CURE`, `EDC`, `ERX`, `TMF`, `UGL`, `AGQ`) and 2x legs; **never submit market orders, especially when |SPY| > 2%**."
         )
 
     with st.expander("Time Horizon & Leveraged Fund Guide (Not sure which fits you?)", expanded=False):
@@ -2254,9 +2468,14 @@ def render_simple_dashboard(
         )
         return
 
+    fetch_strat_cfg = strat_cfg
+    if is_v106_mode(strat_cfg.get("engine_mode", "")):
+        fetch_strat_cfg = dict(strat_cfg)
+        fetch_strat_cfg["backtest"] = dict(strat_cfg.get("backtest", {}), benchmark_ticker="SPY")
+
     with st.spinner("Checking latest market prices..."):
         prices_df, errors, live_quotes, _ = get_merged_prices(
-            strat_cfg=strat_cfg,
+            strat_cfg=fetch_strat_cfg,
             csv_overrides=csv_overrides,
             csv_merge_mode=cfg.get("csv_merge_mode", "Stitch (Backfill older CSV + live Yahoo)"),
             finnhub_key=finnhub_key,
@@ -2310,6 +2529,14 @@ def render_simple_dashboard(
             '</div>'
         )
 
+    if is_v106_mode(engine_mode) and diag.get("v106_feed_halt", False):
+        st.error(
+            "**FEED INTEGRITY HALT: DO NOT REBALANCE OR EXECUTE TRADES.** "
+            "A missing ticker, stale price feed (>2 trading days behind SPY), or unadjusted split spike (|1D return| > 40%) "
+            "was detected in the v1.0.6 universe. Verify corporate actions or refresh market data before acting:\n\n- "
+            + "\n- ".join(diag.get("v106_feed_alerts", []))
+        )
+
     st.markdown(
         f"""
         <div class="{card_cls}">
@@ -2325,7 +2552,13 @@ def render_simple_dashboard(
     )
 
     # Clear heads-up if a shift is pending after today's market close
-    if is_haa and diag.get("pending_month_end_execution", False):
+    if is_v106_mode(engine_mode):
+        if diag.get("v106_pending_rebal", False):
+            st.warning(
+                f"Rule 8 Rebalance Triggered on {latest_date_str} (L1 shift {diag.get('v106_l1_pending_pct', 0.0):.1f}% >= 8.0% band). "
+                "Execute staged midpoint limit orders between 3:45 PM and 3:58 PM ET on the next market session."
+            )
+    elif is_haa and diag.get("pending_month_end_execution", False):
         st.warning(
             f"Heads up: Month-end scores just finalized. Tomorrow's target funds shift to: "
             f"**{diag.get('provisional_holdings_str', '')}**."
@@ -2433,45 +2666,79 @@ def render_simple_dashboard(
     else:
         st.info("No target funds configured for today's mode.")
 
-    src_note = (
-        f"Prices combine live intraday quotes (Finnhub) and daily market closes through {latest_date_str}."
-        if used_finnhub
-        else (
-            f"Prices reflect latest daily market closes through {latest_date_str} "
+    if used_finnhub and include_intraday:
+        src_note = (
+            f"Intraday Preview ON: Finnhub live quotes are appended as today's provisional bar (latest signal bar: {latest_date_str}) "
+            "and feed both the live signal / Rule 8 trigger and the share-count divider."
+        )
+    elif used_finnhub:
+        src_note = (
+            f"Intraday Signal OFF: Target weights come strictly from official daily market closes through {latest_date_str}; "
+            "Finnhub live quotes are used only to divide dollars into current share counts."
+        )
+    else:
+        src_note = (
+            f"Prices reflect official daily market closes through {latest_date_str} "
             + ("(Tiingo API / Uploaded CSV)." if __import__("config_data").is_cloud_mode() else "(Yahoo Finance / Local DB).")
         )
-    )
     st.caption(src_note)
 
     # Plain-English Historical Track Record: Average Yearly Growth + Worst Historical Drop Card
-    bt_simple = run_backtest(prices_df, strat_cfg, include_sleeves=False)
+    bt_simple = run_backtest(prices_df, fetch_strat_cfg, include_sleeves=False)
     drop_summary = _compute_worst_drop_summary(bt_simple, acct_val)
     if drop_summary:
-        st.markdown("#### Historical Reality Check (What Growth and Rough Patches Looked Like)")
-        hm1, hm2, hm3 = st.columns(3)
+        st.markdown("#### Hypothetical Backtest Reality Check (Simulated Growth & Rough Patches)")
+        v_tk_ph = diag.get("v106_tier_key") if is_v106_mode(engine_mode) else None
+        ph_info = V106_POST_HAIRCUT_META.get(v_tk_ph) if v_tk_ph else None
+        if ph_info:
+            hm1, hm2, hm3, hm4 = st.columns(4)
+        else:
+            hm1, hm2, hm3 = st.columns(3)
         hm1.metric(
-            "Average Yearly Growth",
+            "Simulated Backtest CAGR",
             f"{drop_summary['cagr_pct']:.1f}% / yr",
-            delta=f"Simulated {drop_summary['start_year']} to {drop_summary['end_year']}",
+            delta=f"Hypothetical {drop_summary['start_year']}-{drop_summary['end_year']} (5 bps)",
             delta_color="off",
         )
-        hm2.metric(
-            "Worst Historical Drop",
+        if ph_info:
+            hm2.metric(
+                "Realistic Post-Haircut Est.",
+                f"{ph_info['emp_5020_cagr']:.1f}% / yr",
+                delta=f"Conservative: {ph_info['cons_hl_cagr']:.1f}% | SD-40: {ph_info['sd40_27y_cagr']:.1f}%",
+                delta_color="off",
+            )
+            c_dd, c_rec = hm3, hm4
+        else:
+            c_dd, c_rec = hm2, hm3
+        c_dd.metric(
+            "Worst Simulated Drop",
             f"{drop_summary['max_dd_pct']:.1f}%",
-            delta=f"-${drop_summary['worst_dollars']:,.0f} on ${acct_val:,.0f} ({drop_summary['peak_str']} to {drop_summary['trough_str']})",
+            delta=(
+                f"-${drop_summary['worst_dollars']:,.0f} (1.35x stress DD: {ph_info['stress_dd_135x']:.1f}%)"
+                if ph_info
+                else f"-${drop_summary['worst_dollars']:,.0f} on ${acct_val:,.0f} ({drop_summary['peak_str']} to {drop_summary['trough_str']})"
+            ),
             delta_color="off",
         )
-        hm3.metric(
+        c_rec.metric(
             "Longest Wait to Recover",
             drop_summary["wait_str"],
             delta="From prior high back to even",
             delta_color="off",
         )
-        st.caption(
-            f"Based on daily-close historical simulation ({drop_summary['start_year']}-{drop_summary['end_year']}, "
-            "including estimated fees and trading costs). Average Yearly Growth is the compounded annual rate of return "
-            "(CAGR). Past results do not guarantee future performance, and future drops can be deeper or longer."
-        )
+        if ph_info:
+            st.caption(
+                f"Hypothetical simulated backtest ({drop_summary['start_year']}-{drop_summary['end_year']}: 2000-2015 audited pre-live proxies + "
+                "2016-present live ETF closes; never mixed with live trading). Post-Haircut Est. applies the v1.0.6 empirical 50/20 "
+                "live-decay haircut (and Conservative Harvey-Liu multiple-testing deflation for M = 10,240 candidates) plus 1.35x drawdown stress. "
+                "For educational and informational purposes only; not personalized investment advice."
+            )
+        else:
+            st.caption(
+                f"Hypothetical daily-close backtest ({drop_summary['start_year']}-{drop_summary['end_year']}, "
+                "including estimated fees and trading costs; never mixed with live trading). "
+                "Past simulated results do not guarantee future performance. For educational and informational purposes only."
+            )
 
     # 1-Click Shareable Link & Market-Close Calendar Reminder (.ics)
     st.markdown("#### Save Bookmark Link or Add Check-In Reminder")
@@ -2750,7 +3017,7 @@ def _render_order_ticket_table(
     live_quotes: Dict[str, Dict],
 ) -> None:
     live_acct = strat_cfg["live_account"]
-    limit_order_tickers = {"RSBT", "GDE", "KMLM", "DBMF", "CTA", "RSST", "RSIT", "RSSB", "EFO", "EET", "URE", "UST", "UBT", "TYD"}
+    limit_order_tickers = {"RSBT", "GDE", "KMLM", "DBMF", "CTA", "RSST", "RSIT", "RSSB", "EFO", "EET", "URE", "UST", "UBT", "TYD", "CURE", "EDC", "ERX", "FAS", "SOXL", "TECL", "TMF", "TNA", "UDOW", "AGQ", "UGL", "ROM", "UWM", "EDV"}
     ticket_rows = []
     saved_shares = live_acct.get("current_shares", {})
 
@@ -3207,7 +3474,7 @@ def _render_vol_trigger_and_rolloff_panel(
     Expert-mode Next-Day Trigger & Roll-Off Calculator + Custom X-Day Downside Semivariance Heat Check (Upgrade 2).
     """
     engine_mode = strat_cfg.get("engine_mode", ENGINE_MODES[0])
-    if is_haa_mode(engine_mode) or engine_mode == "Trend-Only SMA / Dual-SMA Switch":
+    if is_haa_mode(engine_mode) or is_v106_mode(engine_mode) or engine_mode == "Trend-Only SMA / Dual-SMA Switch":
         return
 
     sig_cfg = strat_cfg.get("signals", {})
@@ -3382,6 +3649,13 @@ def render_live_monitor_section(
     target_pct_today = round(target_w_today * 100.0, 1)
     pending_pct_next = round(pending_w_next * 100.0, 1)
     deadband_pct = float(strat_cfg["signals"].get("mm_deadband_pct", 15.0))
+
+    if is_v106_mode(engine_mode) and diag.get("v106_feed_halt", False):
+        st.error(
+            "**FEED INTEGRITY HALT: DO NOT REBALANCE OR EXECUTE TRADES.** "
+            "One or more v1.0.6 ETFs failed the missing/stale/split-spike (>40% 1D) check:\n\n- "
+            + "\n- ".join(diag.get("v106_feed_alerts", []))
+        )
 
     feedback = st.session_state.pop(f"{strat_key}_exec_feedback", None)
     if feedback:
@@ -3619,6 +3893,44 @@ def render_live_monitor_section(
             cols[0].caption(f"Buffer to flip: {diag['s4_buffer']:+.2f} pts")
             cols[1].metric("Delayed vs. Raw Regime", target_today, delta=f"Raw latest: {pending_next}", delta_color="off")
             cols[2].metric("Active Streak", f"{diag['days_in_regime']} days", delta=f"Since {diag['regime_start_date'].strftime('%Y-%m-%d')}", delta_color="off")
+        elif is_v106_mode(engine_mode):
+            cols = st.columns(4)
+            cols[0].metric(
+                f"Invested / Idle ({diag.get('v106_idle_cash_ticker', 'SGOV')})",
+                f"{diag.get('v106_invested_pct', 0.0):.1f}% / {diag.get('v106_idle_pct', 0.0):.1f}%",
+                delta=f"{diag.get('v106_active_tickers_count', 0)} active ETFs",
+                delta_color="off",
+            )
+            cols[1].metric(
+                "Leveraged / Tech Weight",
+                f"{diag.get('v106_lev_pct', 0.0):.1f}% / {diag.get('v106_tech_pct', 0.0):.1f}%",
+                delta=f"Commodities/Metals: {diag.get('v106_comm_pct', 0.0):.1f}%",
+                delta_color="off",
+            )
+            cols[2].metric(
+                "Effective Gross Exposure",
+                f"{diag.get('v106_eff_lev', 1.0):.2f}x",
+                delta=f"QQQ 20d dSemi: {diag.get('latest_vol_s4', 0.0):.1f}%",
+                delta_color="off",
+            )
+            last_rb = diag["v106_last_rebal_date"].strftime("%Y-%m-%d") if "v106_last_rebal_date" in diag else "-"
+            cols[3].metric(
+                "Rule 8 Status",
+                "REBALANCE DUE" if diag.get("v106_pending_rebal") else "HOLD (IN BAND)",
+                delta=f"Last rebal: {last_rb} (L1 {diag.get('v106_l1_pending_pct', 0.0):.1f}%)",
+                delta_color="off",
+            )
+        elif is_disc172_mode(engine_mode):
+            cols = st.columns(4)
+            cols[0].metric(
+                "QQQ 20d Downside SemiVol",
+                f"{diag['latest_vol_s4']:.2f}%",
+                delta=f"Flip @ {diag['s4_flip_vol']:.1f}% ({diag['s4_buffer']:+.2f}%)",
+                delta_color="off",
+            )
+            cols[1].metric("Regime Switch", "RISK_ON (70/30)" if diag["s4_state"] else "SAFE (0/100)")
+            cols[2].metric("Delayed Regime", get_regime_display_label(diag["delayed_regime_latest"], engine_mode))
+            cols[3].metric("Model / Mask", diag["basis_label"].replace("Disc #172 (", "").rstrip(")"))
         elif is_hgsa_mode(engine_mode):
             h_d = diag.get("_hgsa_cfg", {})
             cols = st.columns(4)
@@ -3765,10 +4077,19 @@ def render_live_monitor_section(
         for r in c_d.get("risk_sleeves", []):
             if r.get("ticker"):
                 civ_extra_t.add(str(r["ticker"]).strip().upper())
+    d172_extra_t: set = set()
+    if is_disc172_mode(engine_mode):
+        d172_d = deep_merge_defaults(_base_disc172_defaults(), strat_cfg.get("disc172", {}) or {})
+        d172_extra_t.update(str(t).strip().upper() for t in d172_d.get("tickers", []) if str(t).strip())
+    if is_v106_mode(engine_mode):
+        from v106_engine import V106_ALL_39_TICKERS
+        d172_extra_t.update(V106_ALL_39_TICKERS)
+        d172_extra_t.add(str(diag.get("v106_idle_cash_ticker", "SGOV")).strip().upper())
     all_sleeve_tickers = sorted(
         {t for reg in active_regs for t in alloc_map.get(reg, {}).keys()}
         | hgsa_extra_t
         | civ_extra_t
+        | d172_extra_t
         | set(target_weights.keys())
         | set(strat_cfg["live_account"].get("current_shares", {}).keys())
     )
@@ -4388,6 +4709,60 @@ def render_signal_config_editor(strat_key: str, strat_cfg: Dict, ui_mode: str) -
         with bc4:
             sig["s4_delay_days"] = int(st.number_input("Execution Delay (Days)", 0, 5, int(sig["s4_delay_days"]), 1, key=f"{strat_key}_bin_s4_del"))
 
+    elif is_v106_mode(engine_mode):
+        from v106_engine import V106_IDLE_CASH_OPTIONS, V106_MANIFEST_SHA256, V106_PROFILES, V106_SLIPPAGE_MODES
+        v = deep_merge_defaults(_base_v106_defaults(), strat_cfg.get("v106", {}) or {})
+        strat_cfg["v106"] = v
+        st.markdown(f"**Neutrino Quant v1.0.6 Frozen Manifest Parameters (SHA-256: `{V106_MANIFEST_SHA256}`)**")
+        tier_opts = ["T0", "T1", "T2", "T3", "T4"]
+        cur_t = v.get("tier_key", "T2")
+        cur_ic = v.get("idle_cash_ticker", "SGOV")
+        cur_sl = v.get("slippage_mode", V106_SLIPPAGE_MODES[0])
+        vc1, vc2, vc3 = st.columns([1.2, 1.1, 1.7])
+        with vc1:
+            v["tier_key"] = st.selectbox(
+                "Frozen v1.0.6 Tier Profile",
+                options=tier_opts,
+                index=tier_opts.index(cur_t) if cur_t in tier_opts else 2,
+                format_func=lambda k: V106_PROFILES[k]["name"],
+                key=f"{strat_key}_v106_tier_sel",
+            )
+        with vc2:
+            v["idle_cash_ticker"] = st.selectbox(
+                "Idle Cash Sweep ETF",
+                options=V106_IDLE_CASH_OPTIONS,
+                index=V106_IDLE_CASH_OPTIONS.index(cur_ic) if cur_ic in V106_IDLE_CASH_OPTIONS else 0,
+                key=f"{strat_key}_v106_idle_sel",
+                help="SGOV for US Roth/IRA; UBIL.U for Canadian TFSA (USD-listed on TSX).",
+            )
+        with vc3:
+            v["slippage_mode"] = st.selectbox(
+                "Execution Slippage Stress Model",
+                options=V106_SLIPPAGE_MODES,
+                index=V106_SLIPPAGE_MODES.index(cur_sl) if cur_sl in V106_SLIPPAGE_MODES else 0,
+                key=f"{strat_key}_v106_slip_sel",
+                help="SD-25 / SD-40 apply 25 or 40 bps/side on |SPY|>2% panic days and all 13 active 3x/lev-comm ETFs.",
+            )
+    elif is_disc172_mode(engine_mode):
+        d = deep_merge_defaults(_base_disc172_defaults(), strat_cfg.get("disc172", {}) or {})
+        strat_cfg["disc172"] = d
+        st.markdown("**Discovery #172 Adaptive Switch Parameters (Neutrino Quant v6.4.6 Independent Rebuild)**")
+        var_opts = ["full_ensemble", "m2_only", "zero_signal_chassis"]
+        cur_var = d.get("variant", "full_ensemble")
+        c1, c2, c3, c4 = st.columns(4)
+        with c1:
+            d["variant"] = st.selectbox("Ensemble Variant", var_opts, index=var_opts.index(cur_var) if cur_var in var_opts else 0, key=f"{strat_key}_d172_var")
+            d["dedupe_gold"] = st.checkbox("Dedupe Gold (Drop GLD, Keep GLDM)", value=bool(d.get("dedupe_gold", False)), key=f"{strat_key}_d172_dg")
+        with c2:
+            d["vol_hi_pct"] = float(st.number_input("QQQ Trip SAFE dSemi (%)", 16.0, 45.0, float(d.get("vol_hi_pct", 27.0)), 0.5, key=f"{strat_key}_d172_vhi"))
+            d["vol_lo_pct"] = float(st.number_input("QQQ Return ON dSemi (%)", 12.0, 40.0, float(d.get("vol_lo_pct", 22.5)), 0.5, key=f"{strat_key}_d172_vlo"))
+        with c3:
+            d["bull_off_budget_pct"] = float(st.number_input("RISK_ON Offensive Budget (%)", 50.0, 100.0, float(d.get("bull_off_budget_pct", 70.0)), 5.0, key=f"{strat_key}_d172_boff"))
+            d["max_pos_weight_pct"] = float(st.number_input("Single-ETF Cap (%)", 20.0, 60.0, float(d.get("max_pos_weight_pct", 45.0)), 5.0, key=f"{strat_key}_d172_cap"))
+        with c4:
+            d["spaxx_carry_pct"] = float(st.number_input("Idle SPAXX Carry (%/yr)", 0.0, 8.0, float(d.get("spaxx_carry_pct", 4.0)), 0.25, key=f"{strat_key}_d172_rf"))
+            d["prefer_live_cache"] = st.checkbox("Use Live Yahoo Cache (Zero Backfills)", value=bool(d.get("prefer_live_cache", True)), key=f"{strat_key}_d172_lc")
+
     elif is_civ_rbe_mode(engine_mode):
         c = deep_merge_defaults(_base_civ_rbe_defaults(), strat_cfg.get("civ_rbe", {}) or {})
         strat_cfg["civ_rbe"] = c
@@ -4736,6 +5111,28 @@ def render_allocations_editor(strat_key: str, strat_cfg: Dict) -> bool:
         return render_hgsa_allocations_editor(strat_key, strat_cfg)
     if is_civ_rbe_mode(engine_mode):
         return render_civ_rbe_allocations_editor(strat_key, strat_cfg)
+    if is_v106_mode(engine_mode):
+        from v106_engine import V106_PROFILES
+        v = deep_merge_defaults(_base_v106_defaults(), strat_cfg.get("v106", {}) or {})
+        prof = V106_PROFILES.get(v["tier_key"], V106_PROFILES["T2"])
+        ov = prof["risk_overlay"]
+        st.info(
+            f"**{prof['name']}** | Peer: `{prof['benchmark_peer']}` | "
+            f"Caps: 3x <= {ov['max_single_3x_equity_bond']*100:.0f}%, 2x <= {ov['max_single_2x_equity']*100:.1f}%, "
+            f"Lev <= {ov['max_combined_leveraged_all']*100:.0f}%, Tech <= {ov['max_combined_tech_semi']*100:.0f}%, "
+            f"Comm <= {ov['max_combined_commodity_metals']*100:.0f}%, Single <= {ov['max_single_asset']*100:.0f}%, "
+            f"Dust Floor: {ov['dust_pruning_floor']*100:.1f}% | Idle Cash -> `{v['idle_cash_ticker']}`."
+        )
+        return True
+    if is_disc172_mode(engine_mode):
+        d = deep_merge_defaults(_base_disc172_defaults(), strat_cfg.get("disc172", {}) or {})
+        t_list = [t for t in d.get("tickers", []) if not (d.get("dedupe_gold") and t == "GLD")]
+        st.info(
+            f"Discovery #172 dynamically allocates across {len(t_list)} Roth-compatible ETFs ({', '.join(t_list)}): "
+            f"Offensive Growth (60d beta >= 0.85) + Trend-Filtered Defensive Ballast (60d beta < 0.45 & 13612U > 0, else SPAXX) "
+            "with 70/30 month-end buffering and daily QQQ downside-semivol switching."
+        )
+        return True
 
     active_regs = get_active_regimes(engine_mode)
     highlight_reg = st.session_state.get(f"{strat_key}_highlight_regime")
@@ -4795,6 +5192,8 @@ def _check_allocations_valid(strat_cfg: Dict) -> bool:
     if is_haa_mode(engine_mode):
         haa = strat_cfg.get("haa", {})
         return bool(haa.get("offensive_universe")) and bool(haa.get("defensive_universe"))
+    if is_v106_mode(engine_mode) or is_disc172_mode(engine_mode):
+        return True
     if is_civ_rbe_mode(engine_mode):
         c = deep_merge_defaults(_base_civ_rbe_defaults(), strat_cfg.get("civ_rbe", {}) or {})
         rows = c.get("risk_sleeves", [])
@@ -4915,6 +5314,7 @@ def render_backtest_section(
 
         is_hgsa = is_hgsa_mode(engine_mode)
         is_civ = is_civ_rbe_mode(engine_mode)
+        is_v106 = is_v106_mode(engine_mode)
         sec1_title = (
             "1. HAA Offensive & Defensive Universe (and 2x ETF Swaps)"
             if is_haa
@@ -4922,9 +5322,13 @@ def render_backtest_section(
                 "1. HGS-Adaptive Risk-On Ballast, Primary Safe & Rate-Shock Escape Mixes"
                 if is_hgsa
                 else (
-                    "1. CIV-RBE Prior Risk-Budget Sleeves"
-                    if is_civ
-                    else "1. Regime Allocations (ETFs in Each Active Tier)"
+                    "1. Neutrino Quant v1.0.6 Frozen Risk Caps & Pool Summary"
+                    if is_v106
+                    else (
+                        "1. CIV-RBE Prior Risk-Budget Sleeves"
+                        if is_civ
+                        else "1. Regime Allocations (ETFs in Each Active Tier)"
+                    )
                 )
             )
         )
@@ -4938,9 +5342,13 @@ def render_backtest_section(
                 "2. HGS-Adaptive Dual-Sleeve Gates, 40d Inv-Vol Weighting & Bond-Trend Escape Valve"
                 if is_hgsa
                 else (
-                    "2. CIV-RBE Dual-Speed Target Vol, Gross Cap & Drift Band"
-                    if is_civ
-                    else "2. Engine Mode, Volatility Estimator, VIX Assist & Signal Rules"
+                    "2. Neutrino Quant v1.0.6 Tier, Idle Cash Sweep & Slippage Model"
+                    if is_v106
+                    else (
+                        "2. CIV-RBE Dual-Speed Target Vol, Gross Cap & Drift Band"
+                        if is_civ
+                        else "2. Engine Mode, Volatility Estimator, VIX Assist & Signal Rules"
+                    )
                 )
             )
         )
@@ -5251,6 +5659,13 @@ def render_grid_search_section(
     prices_df: pd.DataFrame,
 ) -> None:
     engine_mode = strat_cfg.get("engine_mode", ENGINE_MODES[0])
+    if is_v106_mode(engine_mode):
+        st.info(
+            "Neutrino Quant v1.0.6 uses a frozen SHA-256 manifest (11 atomic sleeves + 8-constraint water-fill overlay) "
+            "to prevent post-freeze parameter overfitting. Use Backtest & Configuration to switch between T0-T4, "
+            "SGOV/UBIL.U idle cash sweep, and 5/15/SD-25/SD-40 bps slippage stress models."
+        )
+        return
     is_haa = is_haa_mode(engine_mode)
 
     if is_haa:
@@ -5532,6 +5947,12 @@ def render_exhaustive_optimizer_section(
     csv_overrides: Dict[str, pd.Series],
     csv_merge_mode: str,
 ) -> None:
+    if is_v106_mode(strat_cfg.get("engine_mode", ENGINE_MODES[0])):
+        st.info(
+            "Neutrino Quant v1.0.6 tiers (T0 through T4) are locked to the frozen manifest (SHA-256 4f46398e7bba6e39) "
+            "and intentionally excluded from browser-side re-optimization. Use Compare All Strategies to view T0-T4 side by side."
+        )
+        return
     if is_haa_mode(strat_cfg.get("engine_mode", ENGINE_MODES[0])):
         _render_haa_variant_benchmark(strat_key, strat_cfg, csv_overrides, csv_merge_mode)
         return
@@ -5551,7 +5972,7 @@ def render_exhaustive_optimizer_section(
             "--export hgsa_search_audit.csv --save-winners hgsa_winners.json` locally and import `hgsa_winners.json` in Strategy Lab."
         )
     def_sp = default_search_space()
-    vol_modes = [m for m in ENGINE_MODES if (not is_haa_mode(m)) and (not is_hgsa_mode(m))]
+    vol_modes = [m for m in ENGINE_MODES if (not is_haa_mode(m)) and (not is_hgsa_mode(m)) and (not is_v106_mode(m)) and (not is_disc172_mode(m)) and (not is_civ_rbe_mode(m))]
 
     with st.expander("1. Search Dimensions (Engine Modes, Signal Bases, Estimators, VIX & Rebalancing)", expanded=True):
         d1, d2 = st.columns(2)
@@ -5820,7 +6241,7 @@ def build_meta_equity_chart(
             x=bx,
             y=by,
             name="Blended Meta-Portfolio",
-            line=dict(color="#111827", width=2.8),
+            line=dict(color="#38bdf8", width=2.8),
             hovertemplate="%{x|%Y-%m-%d}<br>Blended: $%{y:,.2f}<extra></extra>",
         ),
         row=1, col=1,
@@ -5833,14 +6254,14 @@ def build_meta_equity_chart(
                 x=mx,
                 y=my,
                 name=bench_col,
-                line=dict(color="#6366f1", width=1.7, dash="dash"),
+                line=dict(color="#f59e0b", width=1.9, dash="dash"),
                 hovertemplate=f"%{{x|%Y-%m-%d}}<br>{bench_col}: $%{{y:,.2f}}<extra></extra>",
             ),
             row=1, col=1,
         )
 
     if show_components:
-        comp_palette = ["#2563eb", "#059669", "#d97706", "#7c3aed", "#0891b2", "#be185d"]
+        comp_palette = ["#60a5fa", "#34d399", "#fbbf24", "#c084fc", "#22d3ee", "#f472b6"]
         for i, lbl in enumerate(meta_res["labels"]):
             if lbl in eq_df.columns:
                 cx, cy = _decimate_xy_minmax(eq_idx, eq_df[lbl], max_points=900)
@@ -5863,8 +6284,8 @@ def build_meta_equity_chart(
             y=dy,
             name="Blended DD (%)",
             fill="tozeroy",
-            fillcolor="rgba(239, 68, 68, 0.22)",
-            line=dict(color="#dc2626", width=1.5),
+            fillcolor="rgba(248, 113, 113, 0.24)",
+            line=dict(color="#f87171", width=1.6),
             showlegend=False,
             hovertemplate="%{x|%Y-%m-%d}<br>Drawdown: %{y:.2f}%<extra></extra>",
         ),
@@ -6054,7 +6475,7 @@ def _render_meta_netted_order_section(
     acct_val = float(meta_cfg.get("account_value", 50000.0))
     saved_shares = dict(meta_cfg.get("current_shares", {}))
     all_meta_tickers = sorted(set(netted_w.keys()) | set(saved_shares.keys()))
-    limit_order_tickers = {"RSBT", "GDE", "KMLM", "DBMF", "CTA", "RSST", "RSIT", "RSSB", "EFO", "EET", "URE", "UST", "UBT", "TYD"}
+    limit_order_tickers = {"RSBT", "GDE", "KMLM", "DBMF", "CTA", "RSST", "RSIT", "RSSB", "EFO", "EET", "URE", "UST", "UBT", "TYD", "CURE", "EDC", "ERX", "FAS", "SOXL", "TECL", "TMF", "TNA", "UDOW", "AGQ", "UGL", "ROM", "UWM", "EDV"}
 
     o1, o2, o3 = st.columns([1.4, 1.0, 1.4])
     with o1:
@@ -6201,6 +6622,8 @@ def _normalize_imported_custom_strategy(raw_sc: Dict, fallback_name: str = "Impo
     sc["haa"] = deep_merge_defaults(_base_haa_defaults(), sc.get("haa", {}) or {})
     sc["hgsa"] = deep_merge_defaults(_base_hgsa_defaults(), sc.get("hgsa", {}) or {})
     sc["civ_rbe"] = deep_merge_defaults(_base_civ_rbe_defaults(), sc.get("civ_rbe", {}) or {})
+    sc["disc172"] = deep_merge_defaults(_base_disc172_defaults(), sc.get("disc172", {}) or {})
+    sc["v106"] = deep_merge_defaults(_base_v106_defaults(), sc.get("v106", {}) or {})
     sc["backtest"] = deep_merge_defaults(_base_backtest_defaults(), sc.get("backtest", {}) or {})
     sc.setdefault(
         "allocations",
@@ -6717,8 +7140,10 @@ def render_comparison_tab(
     )
 
     strat_order = [
+        "nq_t0", "nq_t1", "nq_t2", "nq_t3", "nq_t4",
         "mid_ladder", "mid_ladder_adaptive", "lv_ladder", "aggressive_ladder", "haa_lab", "haa_light",
         "factor_real9", "baa_g12", "vaa_g4", "gem_adm", "sma_trend", "aaa_mv", "civ_rbe",
+        "disc172_full", "disc172_m2_only", "disc172_zero_signal",
     ]
     ordered_keys = [k for k in strat_order if k in cfg["strategies"]] + [
         k for k in cfg["strategies"].keys() if k not in strat_order
@@ -6858,9 +7283,9 @@ def render_comparison_tab(
     )
 
     palette = [
-        "#1d4ed8", "#d97706", "#dc2626", "#059669",
-        "#7c3aed", "#0891b2", "#be185d", "#4b5563",
-        "#0f766e", "#ea580c",
+        "#38bdf8", "#f59e0b", "#f87171", "#34d399",
+        "#c084fc", "#22d3ee", "#f472b6", "#cbd5e1",
+        "#2dd4bf", "#fb923c",
     ]
     summary_rows = []
 
@@ -6902,6 +7327,9 @@ def render_comparison_tab(
         if is_haa_mode(em):
             live_tgt = diag.get("active_holdings_str", "-")
             est_lbl = diag.get("leverage_mode", "HAA")
+        elif is_v106_mode(em):
+            live_tgt = diag.get("active_holdings_str", "-")
+            est_lbl = f"v1.0.6 {diag.get('v106_tier_key', '')} (Rule 8)"
         elif is_hgsa_mode(em):
             live_tgt = diag.get("active_holdings_str", "-")
             est_lbl = f"{s_cfg.get('vol_estimator', VOL_ESTIMATOR_OPTIONS[0])} (Dual-Sleeve)"
@@ -6994,7 +7422,7 @@ def render_strategy_lab_tab(
             "Strategy Category",
             options=group_options,
             key="strategy_lab_group",
-            help="Filter strategies by engine family, or choose All Strategies to browse all 12.",
+            help="Filter strategies by engine family, or choose All Strategies to browse all built-in strategies.",
         )
 
     if sel_group == "All Strategies":
